@@ -1,285 +1,199 @@
 import { db } from "./db"
-import { banks, projects, letters, credits, exchangeRates } from "@shared/schema"
+import { banks, projects, guaranteeLetters, credits } from "../shared/schema"
 import { eq, desc, sql } from "drizzle-orm"
-import type {
-  Bank,
-  Project,
-  Letter,
-  Credit,
-  ExchangeRate,
-  NewBank,
-  NewProject,
-  NewLetter,
-  NewCredit,
-  NewExchangeRate,
-} from "@shared/schema"
 
-// Banks
-export async function getBanks(): Promise<Bank[]> {
-  try {
-    return await db.select().from(banks).orderBy(desc(banks.createdAt))
-  } catch (error) {
-    console.error("Error fetching banks:", error)
-    throw new Error("Failed to fetch banks")
+export class Storage {
+  // Banks
+  async getBanks() {
+    return await db.select().from(banks).orderBy(banks.name)
   }
-}
 
-export async function createBank(data: Omit<NewBank, "id" | "createdAt" | "updatedAt">): Promise<Bank> {
-  try {
+  async createBank(data: { name: string; code: string; contactInfo?: string }) {
     const [result] = await db.insert(banks).values(data)
-    const [newBank] = await db.select().from(banks).where(eq(banks.id, result.insertId.toString()))
-    return newBank
-  } catch (error) {
-    console.error("Error creating bank:", error)
-    throw new Error("Failed to create bank")
+    return result
   }
-}
 
-export async function updateBank(
-  id: string,
-  data: Partial<Omit<Bank, "id" | "createdAt" | "updatedAt">>,
-): Promise<Bank | null> {
-  try {
+  async updateBank(id: number, data: Partial<{ name: string; code: string; contactInfo: string }>) {
     await db.update(banks).set(data).where(eq(banks.id, id))
-    const [updatedBank] = await db.select().from(banks).where(eq(banks.id, id))
-    return updatedBank || null
-  } catch (error) {
-    console.error("Error updating bank:", error)
-    throw new Error("Failed to update bank")
   }
-}
 
-export async function deleteBank(id: string): Promise<boolean> {
-  try {
-    const result = await db.delete(banks).where(eq(banks.id, id))
-    return result.affectedRows > 0
-  } catch (error) {
-    console.error("Error deleting bank:", error)
-    throw new Error("Failed to delete bank")
+  async deleteBank(id: number) {
+    await db.delete(banks).where(eq(banks.id, id))
   }
-}
 
-// Projects
-export async function getProjects(): Promise<Project[]> {
-  try {
-    return await db.select().from(projects).orderBy(desc(projects.createdAt))
-  } catch (error) {
-    console.error("Error fetching projects:", error)
-    throw new Error("Failed to fetch projects")
+  // Projects
+  async getProjects() {
+    return await db.select().from(projects).orderBy(projects.name)
   }
-}
 
-export async function createProject(data: Omit<NewProject, "id" | "createdAt" | "updatedAt">): Promise<Project> {
-  try {
+  async createProject(data: { name: string; description?: string; startDate?: Date; endDate?: Date }) {
     const [result] = await db.insert(projects).values(data)
-    const [newProject] = await db.select().from(projects).where(eq(projects.id, result.insertId.toString()))
-    return newProject
-  } catch (error) {
-    console.error("Error creating project:", error)
-    throw new Error("Failed to create project")
+    return result
   }
-}
 
-export async function updateProject(
-  id: string,
-  data: Partial<Omit<Project, "id" | "createdAt" | "updatedAt">>,
-): Promise<Project | null> {
-  try {
+  async updateProject(
+    id: number,
+    data: Partial<{ name: string; description: string; startDate: Date; endDate: Date }>,
+  ) {
     await db.update(projects).set(data).where(eq(projects.id, id))
-    const [updatedProject] = await db.select().from(projects).where(eq(projects.id, id))
-    return updatedProject || null
-  } catch (error) {
-    console.error("Error updating project:", error)
-    throw new Error("Failed to update project")
   }
-}
 
-export async function deleteProject(id: string): Promise<boolean> {
-  try {
-    const result = await db.delete(projects).where(eq(projects.id, id))
-    return result.affectedRows > 0
-  } catch (error) {
-    console.error("Error deleting project:", error)
-    throw new Error("Failed to delete project")
+  async deleteProject(id: number) {
+    await db.delete(projects).where(eq(projects.id, id))
   }
-}
 
-// Letters
-export async function getLetters(): Promise<any[]> {
-  try {
+  // Guarantee Letters
+  async getGuaranteeLetters() {
     return await db
       .select({
-        id: letters.id,
-        letterNumber: letters.letterNumber,
-        amount: letters.amount,
-        currency: letters.currency,
-        issueDate: letters.issueDate,
-        expiryDate: letters.expiryDate,
-        type: letters.type,
-        status: letters.status,
+        id: guaranteeLetters.id,
+        letterNumber: guaranteeLetters.letterNumber,
         bankName: banks.name,
         projectName: projects.name,
-        createdAt: letters.createdAt,
+        amount: guaranteeLetters.amount,
+        currency: guaranteeLetters.currency,
+        issueDate: guaranteeLetters.issueDate,
+        expiryDate: guaranteeLetters.expiryDate,
+        type: guaranteeLetters.type,
+        status: guaranteeLetters.status,
+        bankId: guaranteeLetters.bankId,
+        projectId: guaranteeLetters.projectId,
       })
-      .from(letters)
-      .leftJoin(banks, eq(letters.bankId, banks.id))
-      .leftJoin(projects, eq(letters.projectId, projects.id))
-      .orderBy(desc(letters.createdAt))
-  } catch (error) {
-    console.error("Error fetching letters:", error)
-    throw new Error("Failed to fetch letters")
+      .from(guaranteeLetters)
+      .leftJoin(banks, eq(guaranteeLetters.bankId, banks.id))
+      .leftJoin(projects, eq(guaranteeLetters.projectId, projects.id))
+      .orderBy(desc(guaranteeLetters.createdAt))
   }
-}
 
-export async function createLetter(data: Omit<NewLetter, "id" | "createdAt" | "updatedAt">): Promise<Letter> {
-  try {
-    const [result] = await db.insert(letters).values(data)
-    const [newLetter] = await db.select().from(letters).where(eq(letters.id, result.insertId.toString()))
-    return newLetter
-  } catch (error) {
-    console.error("Error creating letter:", error)
-    throw new Error("Failed to create letter")
+  async createGuaranteeLetter(data: {
+    letterNumber: string
+    bankId: number
+    projectId: number
+    amount: number
+    currency: string
+    issueDate: Date
+    expiryDate: Date
+    type: string
+    status: string
+  }) {
+    const [result] = await db.insert(guaranteeLetters).values(data)
+    return result
   }
-}
 
-export async function updateLetter(
-  id: string,
-  data: Partial<Omit<Letter, "id" | "createdAt" | "updatedAt">>,
-): Promise<Letter | null> {
-  try {
-    await db.update(letters).set(data).where(eq(letters.id, id))
-    const [updatedLetter] = await db.select().from(letters).where(eq(letters.id, id))
-    return updatedLetter || null
-  } catch (error) {
-    console.error("Error updating letter:", error)
-    throw new Error("Failed to update letter")
+  async updateGuaranteeLetter(
+    id: number,
+    data: Partial<{
+      letterNumber: string
+      bankId: number
+      projectId: number
+      amount: number
+      currency: string
+      issueDate: Date
+      expiryDate: Date
+      type: string
+      status: string
+    }>,
+  ) {
+    await db.update(guaranteeLetters).set(data).where(eq(guaranteeLetters.id, id))
   }
-}
 
-export async function deleteLetter(id: string): Promise<boolean> {
-  try {
-    const result = await db.delete(letters).where(eq(letters.id, id))
-    return result.affectedRows > 0
-  } catch (error) {
-    console.error("Error deleting letter:", error)
-    throw new Error("Failed to delete letter")
+  async deleteGuaranteeLetter(id: number) {
+    await db.delete(guaranteeLetters).where(eq(guaranteeLetters.id, id))
   }
-}
 
-// Credits
-export async function getCredits(): Promise<any[]> {
-  try {
+  // Credits
+  async getCredits() {
     return await db
       .select({
         id: credits.id,
+        bankName: banks.name,
+        projectName: projects.name,
         amount: credits.amount,
         currency: credits.currency,
         interestRate: credits.interestRate,
         startDate: credits.startDate,
         endDate: credits.endDate,
         status: credits.status,
-        bankName: banks.name,
-        projectName: projects.name,
-        createdAt: credits.createdAt,
+        bankId: credits.bankId,
+        projectId: credits.projectId,
       })
       .from(credits)
       .leftJoin(banks, eq(credits.bankId, banks.id))
       .leftJoin(projects, eq(credits.projectId, projects.id))
       .orderBy(desc(credits.createdAt))
-  } catch (error) {
-    console.error("Error fetching credits:", error)
-    throw new Error("Failed to fetch credits")
   }
-}
 
-export async function createCredit(data: Omit<NewCredit, "id" | "createdAt" | "updatedAt">): Promise<Credit> {
-  try {
+  async createCredit(data: {
+    bankId: number
+    projectId: number
+    amount: number
+    currency: string
+    interestRate: number
+    startDate: Date
+    endDate: Date
+    status: string
+  }) {
     const [result] = await db.insert(credits).values(data)
-    const [newCredit] = await db.select().from(credits).where(eq(credits.id, result.insertId.toString()))
-    return newCredit
-  } catch (error) {
-    console.error("Error creating credit:", error)
-    throw new Error("Failed to create credit")
+    return result
   }
-}
 
-export async function updateCredit(
-  id: string,
-  data: Partial<Omit<Credit, "id" | "createdAt" | "updatedAt">>,
-): Promise<Credit | null> {
-  try {
+  async updateCredit(
+    id: number,
+    data: Partial<{
+      bankId: number
+      projectId: number
+      amount: number
+      currency: string
+      interestRate: number
+      startDate: Date
+      endDate: Date
+      status: string
+    }>,
+  ) {
     await db.update(credits).set(data).where(eq(credits.id, id))
-    const [updatedCredit] = await db.select().from(credits).where(eq(credits.id, id))
-    return updatedCredit || null
-  } catch (error) {
-    console.error("Error updating credit:", error)
-    throw new Error("Failed to update credit")
   }
-}
 
-export async function deleteCredit(id: string): Promise<boolean> {
-  try {
-    const result = await db.delete(credits).where(eq(credits.id, id))
-    return result.affectedRows > 0
-  } catch (error) {
-    console.error("Error deleting credit:", error)
-    throw new Error("Failed to delete credit")
+  async deleteCredit(id: number) {
+    await db.delete(credits).where(eq(credits.id, id))
   }
-}
 
-// Exchange Rates
-export async function getExchangeRates(): Promise<ExchangeRate[]> {
-  try {
-    return await db.select().from(exchangeRates).orderBy(desc(exchangeRates.date))
-  } catch (error) {
-    console.error("Error fetching exchange rates:", error)
-    throw new Error("Failed to fetch exchange rates")
-  }
-}
-
-export async function createExchangeRate(data: Omit<NewExchangeRate, "id" | "createdAt">): Promise<ExchangeRate> {
-  try {
-    const [result] = await db.insert(exchangeRates).values(data)
-    const [newRate] = await db.select().from(exchangeRates).where(eq(exchangeRates.id, result.insertId.toString()))
-    return newRate
-  } catch (error) {
-    console.error("Error creating exchange rate:", error)
-    throw new Error("Failed to create exchange rate")
-  }
-}
-
-// Analytics
-export async function getAnalytics() {
-  try {
-    const [totalLetters] = await db.select({ count: sql<number>`count(*)` }).from(letters)
-    const [totalCredits] = await db.select({ count: sql<number>`count(*)` }).from(credits)
-    const [totalBanks] = await db.select({ count: sql<number>`count(*)` }).from(banks)
-    const [totalProjects] = await db.select({ count: sql<number>`count(*)` }).from(projects)
-
-    const [letterSum] = await db
+  // Analytics
+  async getAnalytics() {
+    const [letterStats] = await db
       .select({
-        sum: sql<number>`COALESCE(SUM(CAST(amount AS DECIMAL(15,2))), 0)`,
+        totalLetters: sql<number>`COUNT(*)`,
+        totalLetterAmount: sql<number>`SUM(${guaranteeLetters.amount})`,
       })
-      .from(letters)
-      .where(eq(letters.status, "active"))
+      .from(guaranteeLetters)
 
-    const [creditSum] = await db
+    const [creditStats] = await db
       .select({
-        sum: sql<number>`COALESCE(SUM(CAST(amount AS DECIMAL(15,2))), 0)`,
+        totalCredits: sql<number>`COUNT(*)`,
+        totalCreditAmount: sql<number>`SUM(${credits.amount})`,
       })
       .from(credits)
-      .where(eq(credits.status, "active"))
+
+    const [bankStats] = await db
+      .select({
+        totalBanks: sql<number>`COUNT(*)`,
+      })
+      .from(banks)
+
+    const [projectStats] = await db
+      .select({
+        totalProjects: sql<number>`COUNT(*)`,
+      })
+      .from(projects)
 
     return {
-      totalLetters: totalLetters.count,
-      totalCredits: totalCredits.count,
-      totalBanks: totalBanks.count,
-      totalProjects: totalProjects.count,
-      totalLetterAmount: letterSum.sum,
-      totalCreditAmount: creditSum.sum,
+      totalLetters: letterStats.totalLetters || 0,
+      totalLetterAmount: letterStats.totalLetterAmount || 0,
+      totalCredits: creditStats.totalCredits || 0,
+      totalCreditAmount: creditStats.totalCreditAmount || 0,
+      totalBanks: bankStats.totalBanks || 0,
+      totalProjects: projectStats.totalProjects || 0,
     }
-  } catch (error) {
-    console.error("Error fetching analytics:", error)
-    throw new Error("Failed to fetch analytics")
   }
 }
+
+export const storage = new Storage()

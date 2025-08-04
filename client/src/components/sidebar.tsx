@@ -1,9 +1,9 @@
 "use client"
 
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { Building2, FolderOpen, FileText, CreditCard, BarChart3, ArrowRightLeft, Home } from "lucide-react"
+import { ScrollArea } from "@/components/ui/scroll-area"
+import { LayoutDashboard, FileText, CreditCard, BarChart3, Building2, FolderOpen, Calculator } from "lucide-react"
 
 interface SidebarProps {
   activeTab: string
@@ -21,22 +21,56 @@ export function Sidebar({
   onCurrencyConverter,
 }: SidebarProps) {
   const menuItems = [
-    { id: "overview", label: "Genel Bakış", icon: Home },
-    { id: "letters", label: "Teminat Mektupları", icon: FileText },
-    { id: "credits", label: "Krediler", icon: CreditCard },
-    { id: "analytics", label: "Analitik", icon: BarChart3 },
+    {
+      id: "overview",
+      label: "Genel Bakış",
+      icon: LayoutDashboard,
+    },
+    {
+      id: "letters",
+      label: "Teminat Mektupları",
+      icon: FileText,
+    },
+    {
+      id: "credits",
+      label: "Krediler",
+      icon: CreditCard,
+    },
+    {
+      id: "analytics",
+      label: "Analitik",
+      icon: BarChart3,
+    },
+  ]
+
+  const managementItems = [
+    {
+      id: "banks",
+      label: "Banka Yönetimi",
+      icon: Building2,
+      onClick: onManageBanks,
+    },
+    {
+      id: "projects",
+      label: "Proje Yönetimi",
+      icon: FolderOpen,
+      onClick: onManageProjects,
+    },
+    {
+      id: "converter",
+      label: "Döviz Çevirici",
+      icon: Calculator,
+      onClick: onCurrencyConverter,
+    },
   ]
 
   return (
-    <div className="w-80 bg-white shadow-lg border-r border-gray-200 overflow-y-auto">
-      {/* Header */}
+    <div className="w-64 bg-white border-r border-gray-200 flex flex-col">
       <div className="p-6 border-b border-gray-200">
-        <h1 className="text-xl font-semibold text-gray-800">Teminat Takip</h1>
-        <p className="text-sm text-gray-500 mt-1">Kredi ve Teminat Yönetimi</p>
+        <h2 className="text-lg font-semibold text-gray-900">Menü</h2>
       </div>
 
-      {/* Navigation Menu */}
-      <nav className="p-4">
+      <ScrollArea className="flex-1 px-3 py-4">
         <div className="space-y-2">
           {menuItems.map((item) => {
             const Icon = item.icon
@@ -44,62 +78,39 @@ export function Sidebar({
               <Button
                 key={item.id}
                 variant={activeTab === item.id ? "default" : "ghost"}
-                className="w-full justify-start"
+                className={cn(
+                  "w-full justify-start",
+                  activeTab === item.id && "bg-blue-50 text-blue-700 hover:bg-blue-100",
+                )}
                 onClick={() => setActiveTab(item.id)}
               >
-                <Icon className="h-4 w-4 mr-3" />
+                <Icon className="mr-2 h-4 w-4" />
                 {item.label}
               </Button>
             )
           })}
         </div>
-      </nav>
 
-      {/* Quick Actions */}
-      <div className="p-4 border-t border-gray-200">
-        <h3 className="font-medium text-gray-700 mb-3">Hızlı İşlemler</h3>
-        <div className="space-y-2">
-          <Button variant="outline" size="sm" className="w-full justify-start bg-transparent" onClick={onManageBanks}>
-            <Building2 className="h-4 w-4 mr-2" />
-            Bankaları Yönet
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="w-full justify-start bg-transparent"
-            onClick={onManageProjects}
-          >
-            <FolderOpen className="h-4 w-4 mr-2" />
-            Projeleri Yönet
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            className="w-full justify-start bg-transparent"
-            onClick={onCurrencyConverter}
-          >
-            <ArrowRightLeft className="h-4 w-4 mr-2" />
-            Kur Çevirici
-          </Button>
+        <div className="mt-8">
+          <h3 className="px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Yönetim</h3>
+          <div className="space-y-2">
+            {managementItems.map((item) => {
+              const Icon = item.icon
+              return (
+                <Button
+                  key={item.id}
+                  variant="ghost"
+                  className="w-full justify-start text-gray-600 hover:text-gray-900 hover:bg-gray-50"
+                  onClick={item.onClick}
+                >
+                  <Icon className="mr-2 h-4 w-4" />
+                  {item.label}
+                </Button>
+              )
+            })}
+          </div>
         </div>
-      </div>
-
-      {/* System Info */}
-      <div className="p-4 border-t border-gray-200 mt-auto">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm">Sistem Durumu</CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-gray-600">Durum</span>
-              <Badge variant="default" className="bg-green-100 text-green-800">
-                Aktif
-              </Badge>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      </ScrollArea>
     </div>
   )
 }

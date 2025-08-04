@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import { useToast } from "@/hooks/use-toast"
 
 interface AddBankModalProps {
@@ -16,13 +17,17 @@ interface AddBankModalProps {
 }
 
 export function AddBankModal({ open, onOpenChange }: AddBankModalProps) {
-  const [name, setName] = useState("")
-  const [code, setCode] = useState("")
+  const [formData, setFormData] = useState({
+    name: "",
+    code: "",
+    contactInfo: "",
+  })
+
   const { toast } = useToast()
   const queryClient = useQueryClient()
 
   const createBankMutation = useMutation({
-    mutationFn: async (data: { name: string; code: string }) => {
+    mutationFn: async (data: typeof formData) => {
       const response = await fetch("/api/banks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -33,23 +38,26 @@ export function AddBankModal({ open, onOpenChange }: AddBankModalProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["banks"] })
-      toast({ title: "Başarılı", description: "Banka başarıyla eklendi" })
-      setName("")
-      setCode("")
+      queryClient.invalidateQueries({ queryKey: ["analytics"] })
+      toast({
+        title: "Başarılı",
+        description: "Banka başarıyla eklendi.",
+      })
+      setFormData({ name: "", code: "", contactInfo: "" })
       onOpenChange(false)
     },
     onError: () => {
-      toast({ title: "Hata", description: "Banka eklenirken hata oluştu", variant: "destructive" })
+      toast({
+        title: "Hata",
+        description: "Banka eklenirken bir hata oluştu.",
+        variant: "destructive",
+      })
     },
   })
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name.trim() || !code.trim()) {
-      toast({ title: "Hata", description: "Tüm alanları doldurun", variant: "destructive" })
-      return
-    }
-    createBankMutation.mutate({ name: name.trim(), code: code.trim().toUpperCase() })
+    createBankMutation.mutate(formData)
   }
 
   return (
@@ -63,9 +71,8 @@ export function AddBankModal({ open, onOpenChange }: AddBankModalProps) {
             <Label htmlFor="name">Banka Adı</Label>
             <Input
               id="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Örn: Türkiye İş Bankası"
+              value={formData.name}
+              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               required
             />
           </div>
@@ -73,10 +80,18 @@ export function AddBankModal({ open, onOpenChange }: AddBankModalProps) {
             <Label htmlFor="code">Banka Kodu</Label>
             <Input
               id="code"
-              value={code}
-              onChange={(e) => setCode(e.target.value.toUpperCase())}
-              placeholder="Örn: ISBANK"
+              value={formData.code}
+              onChange={(e) => setFormData({ ...formData, code: e.target.value })}
               required
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="contactInfo">İletişim Bilgileri</Label>
+            <Textarea
+              id="contactInfo"
+              value={formData.contactInfo}
+              onChange={(e) => setFormData({ ...formData, contactInfo: e.target.value })}
+              rows={3}
             />
           </div>
           <div className="flex justify-end space-x-2">

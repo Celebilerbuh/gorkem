@@ -1,303 +1,213 @@
-import type { Express } from "express"
-import { createServer } from "http"
-import { z } from "zod"
-import {
-  getBanks,
-  createBank,
-  updateBank,
-  deleteBank,
-  getProjects,
-  createProject,
-  updateProject,
-  deleteProject,
-  getLetters,
-  createLetter,
-  updateLetter,
-  deleteLetter,
-  getCredits,
-  createCredit,
-  updateCredit,
-  deleteCredit,
-  getExchangeRates,
-  createExchangeRate,
-  getAnalytics,
-} from "./storage"
-import {
-  insertBankSchema,
-  updateBankSchema,
-  insertProjectSchema,
-  updateProjectSchema,
-  insertLetterSchema,
-  updateLetterSchema,
-  insertCreditSchema,
-  updateCreditSchema,
-  insertExchangeRateSchema,
-} from "@shared/schema"
+import { Hono } from "hono"
+import { storage } from "./storage"
 
-export function registerRoutes(app: Express) {
-  const server = createServer(app)
+const app = new Hono()
 
-  // Banks routes
-  app.get("/api/banks", async (req, res) => {
-    try {
-      const banks = await getBanks()
-      res.json(banks)
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch banks" })
-    }
-  })
+// Banks routes
+app.get("/api/banks", async (c) => {
+  try {
+    const banks = await storage.getBanks()
+    return c.json(banks)
+  } catch (error) {
+    console.error("Error fetching banks:", error)
+    return c.json({ error: "Failed to fetch banks" }, 500)
+  }
+})
 
-  app.post("/api/banks", async (req, res) => {
-    try {
-      const data = insertBankSchema.parse(req.body)
-      const bank = await createBank(data)
-      res.status(201).json(bank)
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ error: error.errors })
-      } else {
-        res.status(500).json({ error: "Failed to create bank" })
-      }
-    }
-  })
+app.post("/api/banks", async (c) => {
+  try {
+    const data = await c.req.json()
+    const result = await storage.createBank(data)
+    return c.json(result)
+  } catch (error) {
+    console.error("Error creating bank:", error)
+    return c.json({ error: "Failed to create bank" }, 500)
+  }
+})
 
-  app.put("/api/banks/:id", async (req, res) => {
-    try {
-      const { id } = req.params
-      const data = updateBankSchema.parse(req.body)
-      const bank = await updateBank(id, data)
-      if (!bank) {
-        res.status(404).json({ error: "Bank not found" })
-      } else {
-        res.json(bank)
-      }
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ error: error.errors })
-      } else {
-        res.status(500).json({ error: "Failed to update bank" })
-      }
-    }
-  })
+app.put("/api/banks/:id", async (c) => {
+  try {
+    const id = Number.parseInt(c.req.param("id"))
+    const data = await c.req.json()
+    await storage.updateBank(id, data)
+    return c.json({ success: true })
+  } catch (error) {
+    console.error("Error updating bank:", error)
+    return c.json({ error: "Failed to update bank" }, 500)
+  }
+})
 
-  app.delete("/api/banks/:id", async (req, res) => {
-    try {
-      const { id } = req.params
-      const success = await deleteBank(id)
-      if (!success) {
-        res.status(404).json({ error: "Bank not found" })
-      } else {
-        res.status(204).send()
-      }
-    } catch (error) {
-      res.status(500).json({ error: "Failed to delete bank" })
-    }
-  })
+app.delete("/api/banks/:id", async (c) => {
+  try {
+    const id = Number.parseInt(c.req.param("id"))
+    await storage.deleteBank(id)
+    return c.json({ success: true })
+  } catch (error) {
+    console.error("Error deleting bank:", error)
+    return c.json({ error: "Failed to delete bank" }, 500)
+  }
+})
 
-  // Projects routes
-  app.get("/api/projects", async (req, res) => {
-    try {
-      const projects = await getProjects()
-      res.json(projects)
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch projects" })
-    }
-  })
+// Projects routes
+app.get("/api/projects", async (c) => {
+  try {
+    const projects = await storage.getProjects()
+    return c.json(projects)
+  } catch (error) {
+    console.error("Error fetching projects:", error)
+    return c.json({ error: "Failed to fetch projects" }, 500)
+  }
+})
 
-  app.post("/api/projects", async (req, res) => {
-    try {
-      const data = insertProjectSchema.parse(req.body)
-      const project = await createProject(data)
-      res.status(201).json(project)
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ error: error.errors })
-      } else {
-        res.status(500).json({ error: "Failed to create project" })
-      }
-    }
-  })
+app.post("/api/projects", async (c) => {
+  try {
+    const data = await c.req.json()
+    const result = await storage.createProject(data)
+    return c.json(result)
+  } catch (error) {
+    console.error("Error creating project:", error)
+    return c.json({ error: "Failed to create project" }, 500)
+  }
+})
 
-  app.put("/api/projects/:id", async (req, res) => {
-    try {
-      const { id } = req.params
-      const data = updateProjectSchema.parse(req.body)
-      const project = await updateProject(id, data)
-      if (!project) {
-        res.status(404).json({ error: "Project not found" })
-      } else {
-        res.json(project)
-      }
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ error: error.errors })
-      } else {
-        res.status(500).json({ error: "Failed to update project" })
-      }
-    }
-  })
+app.put("/api/projects/:id", async (c) => {
+  try {
+    const id = Number.parseInt(c.req.param("id"))
+    const data = await c.req.json()
+    await storage.updateProject(id, data)
+    return c.json({ success: true })
+  } catch (error) {
+    console.error("Error updating project:", error)
+    return c.json({ error: "Failed to update project" }, 500)
+  }
+})
 
-  app.delete("/api/projects/:id", async (req, res) => {
-    try {
-      const { id } = req.params
-      const success = await deleteProject(id)
-      if (!success) {
-        res.status(404).json({ error: "Project not found" })
-      } else {
-        res.status(204).send()
-      }
-    } catch (error) {
-      res.status(500).json({ error: "Failed to delete project" })
-    }
-  })
+app.delete("/api/projects/:id", async (c) => {
+  try {
+    const id = Number.parseInt(c.req.param("id"))
+    await storage.deleteProject(id)
+    return c.json({ success: true })
+  } catch (error) {
+    console.error("Error deleting project:", error)
+    return c.json({ error: "Failed to delete project" }, 500)
+  }
+})
 
-  // Letters routes
-  app.get("/api/letters", async (req, res) => {
-    try {
-      const letters = await getLetters()
-      res.json(letters)
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch letters" })
-    }
-  })
+// Guarantee Letters routes
+app.get("/api/letters", async (c) => {
+  try {
+    const letters = await storage.getGuaranteeLetters()
+    return c.json(letters)
+  } catch (error) {
+    console.error("Error fetching letters:", error)
+    return c.json({ error: "Failed to fetch letters" }, 500)
+  }
+})
 
-  app.post("/api/letters", async (req, res) => {
-    try {
-      const data = insertLetterSchema.parse(req.body)
-      const letter = await createLetter(data)
-      res.status(201).json(letter)
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ error: error.errors })
-      } else {
-        res.status(500).json({ error: "Failed to create letter" })
-      }
-    }
-  })
+app.post("/api/letters", async (c) => {
+  try {
+    const data = await c.req.json()
+    const result = await storage.createGuaranteeLetter({
+      ...data,
+      issueDate: new Date(data.issueDate),
+      expiryDate: new Date(data.expiryDate),
+    })
+    return c.json(result)
+  } catch (error) {
+    console.error("Error creating letter:", error)
+    return c.json({ error: "Failed to create letter" }, 500)
+  }
+})
 
-  app.put("/api/letters/:id", async (req, res) => {
-    try {
-      const { id } = req.params
-      const data = updateLetterSchema.parse(req.body)
-      const letter = await updateLetter(id, data)
-      if (!letter) {
-        res.status(404).json({ error: "Letter not found" })
-      } else {
-        res.json(letter)
-      }
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ error: error.errors })
-      } else {
-        res.status(500).json({ error: "Failed to update letter" })
-      }
-    }
-  })
+app.put("/api/letters/:id", async (c) => {
+  try {
+    const id = Number.parseInt(c.req.param("id"))
+    const data = await c.req.json()
+    await storage.updateGuaranteeLetter(id, {
+      ...data,
+      issueDate: data.issueDate ? new Date(data.issueDate) : undefined,
+      expiryDate: data.expiryDate ? new Date(data.expiryDate) : undefined,
+    })
+    return c.json({ success: true })
+  } catch (error) {
+    console.error("Error updating letter:", error)
+    return c.json({ error: "Failed to update letter" }, 500)
+  }
+})
 
-  app.delete("/api/letters/:id", async (req, res) => {
-    try {
-      const { id } = req.params
-      const success = await deleteLetter(id)
-      if (!success) {
-        res.status(404).json({ error: "Letter not found" })
-      } else {
-        res.status(204).send()
-      }
-    } catch (error) {
-      res.status(500).json({ error: "Failed to delete letter" })
-    }
-  })
+app.delete("/api/letters/:id", async (c) => {
+  try {
+    const id = Number.parseInt(c.req.param("id"))
+    await storage.deleteGuaranteeLetter(id)
+    return c.json({ success: true })
+  } catch (error) {
+    console.error("Error deleting letter:", error)
+    return c.json({ error: "Failed to delete letter" }, 500)
+  }
+})
 
-  // Credits routes
-  app.get("/api/credits", async (req, res) => {
-    try {
-      const credits = await getCredits()
-      res.json(credits)
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch credits" })
-    }
-  })
+// Credits routes
+app.get("/api/credits", async (c) => {
+  try {
+    const credits = await storage.getCredits()
+    return c.json(credits)
+  } catch (error) {
+    console.error("Error fetching credits:", error)
+    return c.json({ error: "Failed to fetch credits" }, 500)
+  }
+})
 
-  app.post("/api/credits", async (req, res) => {
-    try {
-      const data = insertCreditSchema.parse(req.body)
-      const credit = await createCredit(data)
-      res.status(201).json(credit)
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ error: error.errors })
-      } else {
-        res.status(500).json({ error: "Failed to create credit" })
-      }
-    }
-  })
+app.post("/api/credits", async (c) => {
+  try {
+    const data = await c.req.json()
+    const result = await storage.createCredit({
+      ...data,
+      startDate: new Date(data.startDate),
+      endDate: new Date(data.endDate),
+    })
+    return c.json(result)
+  } catch (error) {
+    console.error("Error creating credit:", error)
+    return c.json({ error: "Failed to create credit" }, 500)
+  }
+})
 
-  app.put("/api/credits/:id", async (req, res) => {
-    try {
-      const { id } = req.params
-      const data = updateCreditSchema.parse(req.body)
-      const credit = await updateCredit(id, data)
-      if (!credit) {
-        res.status(404).json({ error: "Credit not found" })
-      } else {
-        res.json(credit)
-      }
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ error: error.errors })
-      } else {
-        res.status(500).json({ error: "Failed to update credit" })
-      }
-    }
-  })
+app.put("/api/credits/:id", async (c) => {
+  try {
+    const id = Number.parseInt(c.req.param("id"))
+    const data = await c.req.json()
+    await storage.updateCredit(id, {
+      ...data,
+      startDate: data.startDate ? new Date(data.startDate) : undefined,
+      endDate: data.endDate ? new Date(data.endDate) : undefined,
+    })
+    return c.json({ success: true })
+  } catch (error) {
+    console.error("Error updating credit:", error)
+    return c.json({ error: "Failed to update credit" }, 500)
+  }
+})
 
-  app.delete("/api/credits/:id", async (req, res) => {
-    try {
-      const { id } = req.params
-      const success = await deleteCredit(id)
-      if (!success) {
-        res.status(404).json({ error: "Credit not found" })
-      } else {
-        res.status(204).send()
-      }
-    } catch (error) {
-      res.status(500).json({ error: "Failed to delete credit" })
-    }
-  })
+app.delete("/api/credits/:id", async (c) => {
+  try {
+    const id = Number.parseInt(c.req.param("id"))
+    await storage.deleteCredit(id)
+    return c.json({ success: true })
+  } catch (error) {
+    console.error("Error deleting credit:", error)
+    return c.json({ error: "Failed to delete credit" }, 500)
+  }
+})
 
-  // Exchange rates routes
-  app.get("/api/exchange-rates", async (req, res) => {
-    try {
-      const rates = await getExchangeRates()
-      res.json(rates)
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch exchange rates" })
-    }
-  })
+// Analytics route
+app.get("/api/analytics", async (c) => {
+  try {
+    const analytics = await storage.getAnalytics()
+    return c.json(analytics)
+  } catch (error) {
+    console.error("Error fetching analytics:", error)
+    return c.json({ error: "Failed to fetch analytics" }, 500)
+  }
+})
 
-  app.post("/api/exchange-rates", async (req, res) => {
-    try {
-      const data = insertExchangeRateSchema.parse(req.body)
-      const rate = await createExchangeRate(data)
-      res.status(201).json(rate)
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        res.status(400).json({ error: error.errors })
-      } else {
-        res.status(500).json({ error: "Failed to create exchange rate" })
-      }
-    }
-  })
-
-  // Analytics route
-  app.get("/api/analytics", async (req, res) => {
-    try {
-      const analytics = await getAnalytics()
-      res.json(analytics)
-    } catch (error) {
-      res.status(500).json({ error: "Failed to fetch analytics" })
-    }
-  })
-
-  return server
-}
+export default app

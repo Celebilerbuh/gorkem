@@ -55,7 +55,12 @@ export function AddLetterModal({ open, onOpenChange }: AddLetterModalProps) {
       const response = await fetch("/api/letters", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+          ...data,
+          bankId: Number.parseInt(data.bankId),
+          projectId: Number.parseInt(data.projectId),
+          amount: Number.parseFloat(data.amount),
+        }),
       })
       if (!response.ok) throw new Error("Failed to create letter")
       return response.json()
@@ -63,7 +68,10 @@ export function AddLetterModal({ open, onOpenChange }: AddLetterModalProps) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["letters"] })
       queryClient.invalidateQueries({ queryKey: ["analytics"] })
-      toast({ title: "Başarılı", description: "Teminat mektubu başarıyla eklendi" })
+      toast({
+        title: "Başarılı",
+        description: "Teminat mektubu başarıyla eklendi.",
+      })
       setFormData({
         letterNumber: "",
         bankId: "",
@@ -78,39 +86,22 @@ export function AddLetterModal({ open, onOpenChange }: AddLetterModalProps) {
       onOpenChange(false)
     },
     onError: () => {
-      toast({ title: "Hata", description: "Teminat mektubu eklenirken hata oluştu", variant: "destructive" })
+      toast({
+        title: "Hata",
+        description: "Teminat mektubu eklenirken bir hata oluştu.",
+        variant: "destructive",
+      })
     },
   })
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-
-    if (
-      !formData.letterNumber ||
-      !formData.bankId ||
-      !formData.projectId ||
-      !formData.amount ||
-      !formData.issueDate ||
-      !formData.expiryDate ||
-      !formData.type
-    ) {
-      toast({ title: "Hata", description: "Tüm alanları doldurun", variant: "destructive" })
-      return
-    }
-
-    createLetterMutation.mutate({
-      ...formData,
-      amount: Number.parseFloat(formData.amount),
-    })
+    createLetterMutation.mutate(formData)
   }
-
-  const letterTypes = ["Teminat Mektubu", "Avans Teminat Mektubu", "Kesin Teminat Mektubu", "Geçici Teminat Mektubu"]
-
-  const currencies = ["TRY", "USD", "EUR", "GBP"]
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[600px] max-h-[80vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
           <DialogTitle>Yeni Teminat Mektubu Ekle</DialogTitle>
         </DialogHeader>
@@ -121,44 +112,32 @@ export function AddLetterModal({ open, onOpenChange }: AddLetterModalProps) {
               <Input
                 id="letterNumber"
                 value={formData.letterNumber}
-                onChange={(e) => setFormData((prev) => ({ ...prev, letterNumber: e.target.value }))}
-                placeholder="TM-0001"
+                onChange={(e) => setFormData({ ...formData, letterNumber: e.target.value })}
                 required
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="type">Mektup Türü</Label>
-              <Select
+              <Label htmlFor="type">Tür</Label>
+              <Input
+                id="type"
                 value={formData.type}
-                onValueChange={(value) => setFormData((prev) => ({ ...prev, type: value }))}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Tür seçin" />
-                </SelectTrigger>
-                <SelectContent>
-                  {letterTypes.map((type) => (
-                    <SelectItem key={type} value={type}>
-                      {type}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                onChange={(e) => setFormData({ ...formData, type: e.target.value })}
+                placeholder="Kesin Teminat, Geçici Teminat, vb."
+                required
+              />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label htmlFor="bankId">Banka</Label>
-              <Select
-                value={formData.bankId}
-                onValueChange={(value) => setFormData((prev) => ({ ...prev, bankId: value }))}
-              >
+              <Select value={formData.bankId} onValueChange={(value) => setFormData({ ...formData, bankId: value })}>
                 <SelectTrigger>
                   <SelectValue placeholder="Banka seçin" />
                 </SelectTrigger>
                 <SelectContent>
                   {banks?.map((bank: any) => (
-                    <SelectItem key={bank.id} value={bank.id}>
+                    <SelectItem key={bank.id} value={bank.id.toString()}>
                       {bank.name}
                     </SelectItem>
                   ))}
@@ -169,14 +148,14 @@ export function AddLetterModal({ open, onOpenChange }: AddLetterModalProps) {
               <Label htmlFor="projectId">Proje</Label>
               <Select
                 value={formData.projectId}
-                onValueChange={(value) => setFormData((prev) => ({ ...prev, projectId: value }))}
+                onValueChange={(value) => setFormData({ ...formData, projectId: value })}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Proje seçin" />
                 </SelectTrigger>
                 <SelectContent>
                   {projects?.map((project: any) => (
-                    <SelectItem key={project.id} value={project.id}>
+                    <SelectItem key={project.id} value={project.id.toString()}>
                       {project.name}
                     </SelectItem>
                   ))}
@@ -193,8 +172,7 @@ export function AddLetterModal({ open, onOpenChange }: AddLetterModalProps) {
                 type="number"
                 step="0.01"
                 value={formData.amount}
-                onChange={(e) => setFormData((prev) => ({ ...prev, amount: e.target.value }))}
-                placeholder="0.00"
+                onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
                 required
               />
             </div>
@@ -202,17 +180,15 @@ export function AddLetterModal({ open, onOpenChange }: AddLetterModalProps) {
               <Label htmlFor="currency">Para Birimi</Label>
               <Select
                 value={formData.currency}
-                onValueChange={(value) => setFormData((prev) => ({ ...prev, currency: value }))}
+                onValueChange={(value) => setFormData({ ...formData, currency: value })}
               >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {currencies.map((currency) => (
-                    <SelectItem key={currency} value={currency}>
-                      {currency}
-                    </SelectItem>
-                  ))}
+                  <SelectItem value="TRY">TRY</SelectItem>
+                  <SelectItem value="USD">USD</SelectItem>
+                  <SelectItem value="EUR">EUR</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -225,7 +201,7 @@ export function AddLetterModal({ open, onOpenChange }: AddLetterModalProps) {
                 id="issueDate"
                 type="date"
                 value={formData.issueDate}
-                onChange={(e) => setFormData((prev) => ({ ...prev, issueDate: e.target.value }))}
+                onChange={(e) => setFormData({ ...formData, issueDate: e.target.value })}
                 required
               />
             </div>
@@ -235,10 +211,23 @@ export function AddLetterModal({ open, onOpenChange }: AddLetterModalProps) {
                 id="expiryDate"
                 type="date"
                 value={formData.expiryDate}
-                onChange={(e) => setFormData((prev) => ({ ...prev, expiryDate: e.target.value }))}
+                onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
                 required
               />
             </div>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="status">Durum</Label>
+            <Select value={formData.status} onValueChange={(value) => setFormData({ ...formData, status: value })}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="active">Aktif</SelectItem>
+                <SelectItem value="inactive">Pasif</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="flex justify-end space-x-2">

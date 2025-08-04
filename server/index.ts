@@ -1,9 +1,17 @@
 import express, { type Request, type Response, type NextFunction } from "express"
 import { registerRoutes } from "./routes"
-import { setupVite, serveStatic, log } from "./vite"
+import { setupVite, serveStatic as viteServeStatic, log } from "./vite"
 import cors from "cors"
+import { Hono } from "hono"
+import { serve } from "@hono/node-server"
+import { serveStatic } from "@hono/node-server/serve-static"
+import routes from "./routes"
 
 const app = express()
+const honoApp = new Hono()
+
+honoApp.route("/", routes)
+
 app.use(
   cors({
     origin: "http://localhost:5173", // Frontend'in çalıştığı adres
@@ -70,7 +78,9 @@ app.use((req, res, next) => {
   if (app.get("env") === "development") {
     await setupVite(app, server)
   } else {
-    serveStatic(app)
+    viteServeStatic(app)
+    honoApp.use("/*", serveStatic({ root: "./client/dist" }))
+    honoApp.get("*", serveStatic({ path: "./client/dist/index.html" }))
   }
 
   // ALWAYS serve the app on the port specified in the environment variable PORT
@@ -88,4 +98,9 @@ app.use((req, res, next) => {
       log(`serving on port ${port}`)
     },
   )
+
+  serve({
+    fetch: honoApp.fetch,
+    port,
+  })
 })()

@@ -17,43 +17,52 @@ interface AddProjectModalProps {
 }
 
 export function AddProjectModal({ open, onOpenChange }: AddProjectModalProps) {
-  const [name, setName] = useState("")
-  const [description, setDescription] = useState("")
+  const [formData, setFormData] = useState({
+    name: "",
+    description: "",
+    startDate: "",
+    endDate: "",
+  })
+
   const { toast } = useToast()
   const queryClient = useQueryClient()
 
   const createProjectMutation = useMutation({
-    mutationFn: async (data: { name: string; description?: string }) => {
+    mutationFn: async (data: typeof formData) => {
       const response = await fetch("/api/projects", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+          ...data,
+          startDate: data.startDate ? new Date(data.startDate) : null,
+          endDate: data.endDate ? new Date(data.endDate) : null,
+        }),
       })
       if (!response.ok) throw new Error("Failed to create project")
       return response.json()
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["projects"] })
-      toast({ title: "Başarılı", description: "Proje başarıyla eklendi" })
-      setName("")
-      setDescription("")
+      queryClient.invalidateQueries({ queryKey: ["analytics"] })
+      toast({
+        title: "Başarılı",
+        description: "Proje başarıyla eklendi.",
+      })
+      setFormData({ name: "", description: "", startDate: "", endDate: "" })
       onOpenChange(false)
     },
     onError: () => {
-      toast({ title: "Hata", description: "Proje eklenirken hata oluştu", variant: "destructive" })
+      toast({
+        title: "Hata",
+        description: "Proje eklenirken bir hata oluştu.",
+        variant: "destructive",
+      })
     },
   })
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!name.trim()) {
-      toast({ title: "Hata", description: "Proje adı gereklidir", variant: "destructive" })
-      return
-    }
-    createProjectMutation.mutate({
-      name: name.trim(),
-      description: description.trim() || undefined,
-    })
+    createProjectMutation.mutate(formData)
   }
 
   return (
@@ -67,9 +76,8 @@ export function AddProjectModal({ open, onOpenChange }: AddProjectModalProps) {
             <Label htmlFor="name">Proje Adı</Label>
             <Input
               id="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Örn: Ankara Metro Projesi"
+              value={formData.name}
+              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               required
             />
           </div>
@@ -77,11 +85,30 @@ export function AddProjectModal({ open, onOpenChange }: AddProjectModalProps) {
             <Label htmlFor="description">Açıklama</Label>
             <Textarea
               id="description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Proje hakkında kısa açıklama..."
+              value={formData.description}
+              onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               rows={3}
             />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="startDate">Başlangıç Tarihi</Label>
+              <Input
+                id="startDate"
+                type="date"
+                value={formData.startDate}
+                onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="endDate">Bitiş Tarihi</Label>
+              <Input
+                id="endDate"
+                type="date"
+                value={formData.endDate}
+                onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
+              />
+            </div>
           </div>
           <div className="flex justify-end space-x-2">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

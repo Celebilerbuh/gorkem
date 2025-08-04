@@ -20,11 +20,17 @@ interface ManageProjectsModalProps {
 
 export function ManageProjectsModal({ open, onOpenChange }: ManageProjectsModalProps) {
   const [editingProject, setEditingProject] = useState<any>(null)
-  const [formData, setFormData] = useState({ name: "", description: "" })
+  const [formData, setFormData] = useState({
+    name: "",
+    description: "",
+    startDate: "",
+    endDate: "",
+  })
+
   const { toast } = useToast()
   const queryClient = useQueryClient()
 
-  const { data: projects, isLoading } = useQuery({
+  const { data: projects } = useQuery({
     queryKey: ["projects"],
     queryFn: async () => {
       const response = await fetch("/api/projects")
@@ -33,62 +39,81 @@ export function ManageProjectsModal({ open, onOpenChange }: ManageProjectsModalP
     },
   })
 
-  const deleteProjectMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const response = await fetch(`/api/projects/${id}`, { method: "DELETE" })
-      if (!response.ok) throw new Error("Failed to delete project")
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["projects"] })
-      toast({ title: "Başarılı", description: "Proje başarıyla silindi" })
-    },
-    onError: () => {
-      toast({ title: "Hata", description: "Proje silinirken hata oluştu", variant: "destructive" })
-    },
-  })
-
   const updateProjectMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: any }) => {
+    mutationFn: async ({ id, data }: { id: number; data: any }) => {
       const response = await fetch(`/api/projects/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+          ...data,
+          startDate: data.startDate ? new Date(data.startDate) : null,
+          endDate: data.endDate ? new Date(data.endDate) : null,
+        }),
       })
       if (!response.ok) throw new Error("Failed to update project")
       return response.json()
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["projects"] })
-      toast({ title: "Başarılı", description: "Proje başarıyla güncellendi" })
+      toast({
+        title: "Başarılı",
+        description: "Proje başarıyla güncellendi.",
+      })
       setEditingProject(null)
-      setFormData({ name: "", description: "" })
+      setFormData({ name: "", description: "", startDate: "", endDate: "" })
     },
     onError: () => {
-      toast({ title: "Hata", description: "Proje güncellenirken hata oluştu", variant: "destructive" })
+      toast({
+        title: "Hata",
+        description: "Proje güncellenirken bir hata oluştu.",
+        variant: "destructive",
+      })
+    },
+  })
+
+  const deleteProjectMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const response = await fetch(`/api/projects/${id}`, {
+        method: "DELETE",
+      })
+      if (!response.ok) throw new Error("Failed to delete project")
+      return response.json()
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["projects"] })
+      queryClient.invalidateQueries({ queryKey: ["analytics"] })
+      toast({
+        title: "Başarılı",
+        description: "Proje başarıyla silindi.",
+      })
+    },
+    onError: () => {
+      toast({
+        title: "Hata",
+        description: "Proje silinirken bir hata oluştu.",
+        variant: "destructive",
+      })
     },
   })
 
   const handleEdit = (project: any) => {
     setEditingProject(project)
-    setFormData({ name: project.name, description: project.description || "" })
+    setFormData({
+      name: project.name,
+      description: project.description || "",
+      startDate: project.startDate ? new Date(project.startDate).toISOString().split("T")[0] : "",
+      endDate: project.endDate ? new Date(project.endDate).toISOString().split("T")[0] : "",
+    })
   }
 
   const handleUpdate = (e: React.FormEvent) => {
     e.preventDefault()
-    if (!formData.name.trim()) {
-      toast({ title: "Hata", description: "Proje adı gereklidir", variant: "destructive" })
-      return
+    if (editingProject) {
+      updateProjectMutation.mutate({ id: editingProject.id, data: formData })
     }
-    updateProjectMutation.mutate({
-      id: editingProject.id,
-      data: {
-        name: formData.name.trim(),
-        description: formData.description.trim() || undefined,
-      },
-    })
   }
 
-  const handleDelete = (id: string) => {
+  const handleDelete = (id: number) => {
     if (confirm("Bu projeyi silmek istediğinizden emin misiniz?")) {
       deleteProjectMutation.mutate(id)
     }
@@ -96,89 +121,96 @@ export function ManageProjectsModal({ open, onOpenChange }: ManageProjectsModalP
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[700px] max-h-[80vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[600px] max-h-[80vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Projeleri Yönet</DialogTitle>
+          <DialogTitle>Proje Yönetimi</DialogTitle>
         </DialogHeader>
 
         {editingProject && (
-          <Card className="mb-4">
-            <CardHeader>
-              <CardTitle className="text-lg">Proje Düzenle</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleUpdate} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="edit-name">Proje Adı</Label>
-                  <Input
-                    id="edit-name"
-                    value={formData.name}
-                    onChange={(e) => setFormData((prev) => ({ ...prev, name: e.target.value }))}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="edit-description">Açıklama</Label>
-                  <Textarea
-                    id="edit-description"
-                    value={formData.description}
-                    onChange={(e) => setFormData((prev) => ({ ...prev, description: e.target.value }))}
-                    rows={3}
-                  />
-                </div>
-                <div className="flex justify-end space-x-2">
-                  <Button type="button" variant="outline" onClick={() => setEditingProject(null)}>
-                    İptal
-                  </Button>
-                  <Button type="submit" disabled={updateProjectMutation.isPending}>
-                    {updateProjectMutation.isPending ? "Güncelleniyor..." : "Güncelle"}
-                  </Button>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
+          <form onSubmit={handleUpdate} className="space-y-4 mb-6 p-4 border rounded-lg">
+            <h3 className="text-lg font-semibold">Proje Düzenle</h3>
+            <div className="space-y-2">
+              <Label htmlFor="edit-name">Proje Adı</Label>
+              <Input
+                id="edit-name"
+                value={formData.name}
+                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-description">Açıklama</Label>
+              <Textarea
+                id="edit-description"
+                value={formData.description}
+                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                rows={3}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="edit-startDate">Başlangıç Tarihi</Label>
+                <Input
+                  id="edit-startDate"
+                  type="date"
+                  value={formData.startDate}
+                  onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="edit-endDate">Bitiş Tarihi</Label>
+                <Input
+                  id="edit-endDate"
+                  type="date"
+                  value={formData.endDate}
+                  onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
+                />
+              </div>
+            </div>
+            <div className="flex justify-end space-x-2">
+              <Button type="button" variant="outline" onClick={() => setEditingProject(null)}>
+                İptal
+              </Button>
+              <Button type="submit" disabled={updateProjectMutation.isPending}>
+                {updateProjectMutation.isPending ? "Güncelleniyor..." : "Güncelle"}
+              </Button>
+            </div>
+          </form>
         )}
 
         <div className="space-y-4">
-          {isLoading ? (
-            <div className="text-center py-4">Yükleniyor...</div>
-          ) : (
-            <div className="grid gap-4">
-              {projects?.map((project: any) => (
-                <Card key={project.id}>
-                  <CardContent className="p-4">
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <h3 className="font-semibold">{project.name}</h3>
-                        {project.description && <p className="text-sm text-gray-600 mt-1">{project.description}</p>}
-                        <span className="text-xs text-gray-500 mt-2 block">
-                          {new Date(project.createdAt).toLocaleDateString("tr-TR")}
-                        </span>
-                      </div>
-                      <div className="flex space-x-2 ml-4">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleEdit(project)}
-                          disabled={editingProject?.id === project.id}
-                        >
-                          <Edit className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleDelete(project.id)}
-                          disabled={deleteProjectMutation.isPending}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          )}
+          <h3 className="text-lg font-semibold">Mevcut Projeler</h3>
+          {projects?.map((project: any) => (
+            <Card key={project.id}>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base flex items-center justify-between">
+                  <span>{project.name}</span>
+                  <div className="flex space-x-2">
+                    <Button size="sm" variant="outline" onClick={() => handleEdit(project)}>
+                      <Edit className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleDelete(project.id)}
+                      disabled={deleteProjectMutation.isPending}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {project.description && <p className="text-sm text-gray-600 mb-2">{project.description}</p>}
+                <div className="flex space-x-4 text-sm text-gray-500">
+                  {project.startDate && (
+                    <span>Başlangıç: {new Date(project.startDate).toLocaleDateString("tr-TR")}</span>
+                  )}
+                  {project.endDate && <span>Bitiş: {new Date(project.endDate).toLocaleDateString("tr-TR")}</span>}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
         </div>
       </DialogContent>
     </Dialog>

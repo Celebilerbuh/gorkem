@@ -1,147 +1,80 @@
--- Create database if it doesn't exist
-CREATE DATABASE IF NOT EXISTS teminat_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE teminat_db;
-
--- Drop tables if they exist (in correct order due to foreign keys)
-DROP TABLE IF EXISTS letters;
-DROP TABLE IF EXISTS credits;
-DROP TABLE IF EXISTS exchange_rates;
-DROP TABLE IF EXISTS projects;
-DROP TABLE IF EXISTS banks;
+-- Create database
+CREATE DATABASE IF NOT EXISTS guarantee_letters;
+USE guarantee_letters;
 
 -- Create banks table
-CREATE TABLE banks (
-  id VARCHAR(36) PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS banks (
+  id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(255) NOT NULL,
-  code VARCHAR(10) NOT NULL UNIQUE,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
-  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP NOT NULL
+  code VARCHAR(50) NOT NULL UNIQUE,
+  contact_info TEXT,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
 -- Create projects table
-CREATE TABLE projects (
-  id VARCHAR(36) PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS projects (
+  id INT AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(255) NOT NULL,
   description TEXT,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
-  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP NOT NULL
+  start_date DATE,
+  end_date DATE,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 
--- Create letters table
-CREATE TABLE letters (
-  id VARCHAR(36) PRIMARY KEY,
-  letter_number VARCHAR(100) NOT NULL,
-  bank_id VARCHAR(36) NOT NULL,
-  project_id VARCHAR(36) NOT NULL,
-  amount DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+-- Create guarantee_letters table
+CREATE TABLE IF NOT EXISTS guarantee_letters (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  letter_number VARCHAR(100) NOT NULL UNIQUE,
+  bank_id INT NOT NULL,
+  project_id INT NOT NULL,
+  amount DECIMAL(15,2) NOT NULL,
   currency VARCHAR(3) NOT NULL DEFAULT 'TRY',
   issue_date DATE NOT NULL,
   expiry_date DATE NOT NULL,
-  type VARCHAR(50) NOT NULL,
+  type VARCHAR(100) NOT NULL,
   status VARCHAR(20) NOT NULL DEFAULT 'active',
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
-  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (bank_id) REFERENCES banks(id) ON DELETE CASCADE,
   FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 );
 
 -- Create credits table
-CREATE TABLE credits (
-  id VARCHAR(36) PRIMARY KEY,
-  bank_id VARCHAR(36) NOT NULL,
-  project_id VARCHAR(36) NOT NULL,
-  amount DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+CREATE TABLE IF NOT EXISTS credits (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  bank_id INT NOT NULL,
+  project_id INT NOT NULL,
+  amount DECIMAL(15,2) NOT NULL,
   currency VARCHAR(3) NOT NULL DEFAULT 'TRY',
-  interest_rate DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+  interest_rate DECIMAL(5,2) NOT NULL,
   start_date DATE NOT NULL,
   end_date DATE NOT NULL,
   status VARCHAR(20) NOT NULL DEFAULT 'active',
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,
-  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP NOT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   FOREIGN KEY (bank_id) REFERENCES banks(id) ON DELETE CASCADE,
   FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
 );
 
--- Create exchange_rates table
-CREATE TABLE exchange_rates (
-  id VARCHAR(36) PRIMARY KEY,
-  from_currency VARCHAR(3) NOT NULL,
-  to_currency VARCHAR(3) NOT NULL,
-  rate DECIMAL(10,6) NOT NULL,
-  date DATE NOT NULL,
-  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
-);
-
 -- Insert sample data
-INSERT INTO banks (id, name, code) VALUES
-(UUID(), 'Türkiye İş Bankası', 'ISBANK'),
-(UUID(), 'Garanti BBVA', 'GARANTI'),
-(UUID(), 'Yapı Kredi Bankası', 'YAPIKREDI'),
-(UUID(), 'Akbank', 'AKBANK'),
-(UUID(), 'Ziraat Bankası', 'ZIRAAT');
+INSERT INTO banks (name, code, contact_info) VALUES
+('Türkiye İş Bankası', 'ISBANK', 'İstanbul Merkez Şube'),
+('Garanti BBVA', 'GARANTI', 'Ankara Kızılay Şube'),
+('Yapı Kredi Bankası', 'YAPIKREDI', 'İzmir Konak Şube');
 
-INSERT INTO projects (id, name, description) VALUES
-(UUID(), 'Ankara Metro Projesi', 'Ankara metro hattı genişletme projesi'),
-(UUID(), 'İstanbul Köprü Projesi', 'Yeni köprü inşaat projesi'),
-(UUID(), 'İzmir Liman Projesi', 'Liman modernizasyon projesi'),
-(UUID(), 'Bursa Hastane Projesi', 'Şehir hastanesi inşaat projesi');
+INSERT INTO projects (name, description, start_date, end_date) VALUES
+('Konut Projesi A', 'İstanbul Kadıköy konut projesi', '2024-01-01', '2025-12-31'),
+('Alışveriş Merkezi B', 'Ankara AVM projesi', '2024-03-01', '2026-02-28'),
+('Ofis Kompleksi C', 'İzmir ofis kompleksi', '2024-06-01', '2025-05-31');
 
--- Insert sample letters
-INSERT INTO letters (id, letter_number, bank_id, project_id, amount, currency, issue_date, expiry_date, type, status)
-SELECT 
-  UUID(),
-  CONCAT('TM-', LPAD(ROW_NUMBER() OVER (ORDER BY b.name), 4, '0')),
-  b.id,
-  p.id,
-  ROUND(RAND() * 1000000 + 100000, 2),
-  'TRY',
-  DATE_SUB(CURDATE(), INTERVAL FLOOR(RAND() * 365) DAY),
-  DATE_ADD(CURDATE(), INTERVAL FLOOR(RAND() * 365) + 30 DAY),
-  CASE FLOOR(RAND() * 4)
-    WHEN 0 THEN 'Teminat Mektubu'
-    WHEN 1 THEN 'Avans Teminat Mektubu'
-    WHEN 2 THEN 'Kesin Teminat Mektubu'
-    ELSE 'Geçici Teminat Mektubu'
-  END,
-  CASE WHEN RAND() > 0.2 THEN 'active' ELSE 'inactive' END
-FROM banks b
-CROSS JOIN projects p
-LIMIT 20;
+INSERT INTO guarantee_letters (letter_number, bank_id, project_id, amount, currency, issue_date, expiry_date, type, status) VALUES
+('TM-2024-001', 1, 1, 500000.00, 'TRY', '2024-01-15', '2025-01-15', 'Kesin Teminat', 'active'),
+('TM-2024-002', 2, 2, 750000.00, 'TRY', '2024-02-01', '2025-02-01', 'Geçici Teminat', 'active'),
+('TM-2024-003', 3, 3, 300000.00, 'TRY', '2024-03-15', '2024-12-15', 'İlk Teminat', 'active');
 
--- Insert sample credits
-INSERT INTO credits (id, bank_id, project_id, amount, currency, interest_rate, start_date, end_date, status)
-SELECT 
-  UUID(),
-  b.id,
-  p.id,
-  ROUND(RAND() * 5000000 + 500000, 2),
-  'TRY',
-  ROUND(RAND() * 20 + 5, 2),
-  DATE_SUB(CURDATE(), INTERVAL FLOOR(RAND() * 180) DAY),
-  DATE_ADD(CURDATE(), INTERVAL FLOOR(RAND() * 1095) + 365 DAY),
-  CASE WHEN RAND() > 0.3 THEN 'active' ELSE 'inactive' END
-FROM banks b
-CROSS JOIN projects p
-LIMIT 15;
-
--- Insert sample exchange rates
-INSERT INTO exchange_rates (id, from_currency, to_currency, rate, date) VALUES
-(UUID(), 'USD', 'TRY', 32.50, CURDATE()),
-(UUID(), 'EUR', 'TRY', 35.20, CURDATE()),
-(UUID(), 'GBP', 'TRY', 40.80, CURDATE()),
-(UUID(), 'TRY', 'USD', 0.0308, CURDATE()),
-(UUID(), 'TRY', 'EUR', 0.0284, CURDATE());
-
--- Create indexes for better performance
-CREATE INDEX idx_letters_bank_id ON letters(bank_id);
-CREATE INDEX idx_letters_project_id ON letters(project_id);
-CREATE INDEX idx_letters_status ON letters(status);
-CREATE INDEX idx_letters_expiry_date ON letters(expiry_date);
-
-CREATE INDEX idx_credits_bank_id ON credits(bank_id);
-CREATE INDEX idx_credits_project_id ON credits(project_id);
-CREATE INDEX idx_credits_status ON credits(status);
-CREATE INDEX idx_credits_end_date ON credits(end_date);
-
-CREATE INDEX idx_exchange_rates_currencies ON exchange_rates(from_currency, to_currency);
-CREATE INDEX idx_exchange_rates_date ON exchange_rates(date);
+INSERT INTO credits (bank_id, project_id, amount, currency, interest_rate, start_date, end_date, status) VALUES
+(1, 1, 2000000.00, 'TRY', 15.50, '2024-01-01', '2026-01-01', 'active'),
+(2, 2, 3500000.00, 'TRY', 16.25, '2024-03-01', '2027-03-01', 'active'),
+(3, 3, 1500000.00, 'TRY', 14.75, '2024-06-01', '2025-12-01', 'active');
