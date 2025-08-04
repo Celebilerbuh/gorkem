@@ -1,206 +1,185 @@
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Pencil, Trash2, Save, X } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
-import type { Bank } from "@shared/schema";
+"use client"
+
+import type React from "react"
+
+import { useState } from "react"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Badge } from "@/components/ui/badge"
+import { Trash2, Edit } from "lucide-react"
+import { useToast } from "@/hooks/use-toast"
 
 interface ManageBanksModalProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  open: boolean
+  onOpenChange: (open: boolean) => void
 }
 
-export default function ManageBanksModal({ open, onOpenChange }: ManageBanksModalProps) {
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editBranch, setEditBranch] = useState("");
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
+export function ManageBanksModal({ open, onOpenChange }: ManageBanksModalProps) {
+  const [editingBank, setEditingBank] = useState<any>(null)
+  const [formData, setFormData] = useState({ name: "", code: "" })
+  const { toast } = useToast()
+  const queryClient = useQueryClient()
 
-  const { data: banks } = useQuery<Bank[]>({
-    queryKey: ['/api/banks'],
-    enabled: open,
-  });
+  const { data: banks, isLoading } = useQuery({
+    queryKey: ["banks"],
+    queryFn: async () => {
+      const response = await fetch("/api/banks")
+      if (!response.ok) throw new Error("Failed to fetch banks")
+      return response.json()
+    },
+  })
 
-  const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: any }) => 
-      apiRequest('PATCH', `/api/banks/${id}`, data),
+  const deleteBankMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const response = await fetch(`/api/banks/${id}`, { method: "DELETE" })
+      if (!response.ok) throw new Error("Failed to delete bank")
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/banks'] });
-      toast({
-        title: "Başarılı",
-        description: "Banka güncellendi.",
-      });
-      setEditingId(null);
+      queryClient.invalidateQueries({ queryKey: ["banks"] })
+      toast({ title: "Başarılı", description: "Banka başarıyla silindi" })
     },
     onError: () => {
-      toast({
-        title: "Hata",
-        description: "Banka güncellenemedi.",
-        variant: "destructive",
-      });
+      toast({ title: "Hata", description: "Banka silinirken hata oluştu", variant: "destructive" })
     },
-  });
+  })
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => apiRequest('DELETE', `/api/banks/${id}`),
+  const updateBankMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: any }) => {
+      const response = await fetch(`/api/banks/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      })
+      if (!response.ok) throw new Error("Failed to update bank")
+      return response.json()
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/banks'] });
-      toast({
-        title: "Başarılı",
-        description: "Banka silindi.",
-      });
+      queryClient.invalidateQueries({ queryKey: ["banks"] })
+      toast({ title: "Başarılı", description: "Banka başarıyla güncellendi" })
+      setEditingBank(null)
+      setFormData({ name: "", code: "" })
     },
     onError: () => {
-      toast({
-        title: "Hata",
-        description: "Banka silinemedi.",
-        variant: "destructive",
-      });
+      toast({ title: "Hata", description: "Banka güncellenirken hata oluştu", variant: "destructive" })
     },
-  });
+  })
 
-  const startEdit = (bank: Bank) => {
-    setEditingId(bank.id);
-    setEditName(bank.name);
-    setEditBranch(bank.branchName || "");
-  };
+  const handleEdit = (bank: any) => {
+    setEditingBank(bank)
+    setFormData({ name: bank.name, code: bank.code })
+  }
 
-  const saveEdit = () => {
-    if (editingId && editName.trim()) {
-      updateMutation.mutate({
-        id: editingId,
-        data: { 
-          name: editName.trim(),
-          branchName: editBranch.trim() || null
-        }
-      });
+  const handleUpdate = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!formData.name.trim() || !formData.code.trim()) {
+      toast({ title: "Hata", description: "Tüm alanları doldurun", variant: "destructive" })
+      return
     }
-  };
+    updateBankMutation.mutate({
+      id: editingBank.id,
+      data: { name: formData.name.trim(), code: formData.code.trim().toUpperCase() },
+    })
+  }
 
-  const cancelEdit = () => {
-    setEditingId(null);
-    setEditName("");
-    setEditBranch("");
-  };
-
-  const deleteBank = (id: string) => {
+  const handleDelete = (id: string) => {
     if (confirm("Bu bankayı silmek istediğinizden emin misiniz?")) {
-      deleteMutation.mutate(id);
+      deleteBankMutation.mutate(id)
     }
-  };
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="sm:max-w-[700px] max-h-[80vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Banka Yönetimi</DialogTitle>
+          <DialogTitle>Bankaları Yönet</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4 max-h-96 overflow-y-auto">
-          {Array.isArray(banks) && banks.map((bank) => (
-            <div key={bank.id} className="flex items-center justify-between p-3 border rounded-lg">
-              <div className="flex-1">
-                {editingId === bank.id ? (
+        {editingBank && (
+          <Card className="mb-4">
+            <CardHeader>
+              <CardTitle className="text-lg">Banka Düzenle</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleUpdate} className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
+                    <Label htmlFor="edit-name">Banka Adı</Label>
                     <Input
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      placeholder="Banka adı"
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') saveEdit();
-                        if (e.key === 'Escape') cancelEdit();
-                      }}
-                    />
-                    <Input
-                      value={editBranch}
-                      onChange={(e) => setEditBranch(e.target.value)}
-                      placeholder="Şube adı"
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') saveEdit();
-                        if (e.key === 'Escape') cancelEdit();
-                      }}
+                      id="edit-name"
+                      value={formData.name}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, name: e.target.value }))}
+                      required
                     />
                   </div>
-                ) : (
-                  <div>
-                    <div className="font-medium">{bank.name}</div>
-                    <div className="text-sm text-gray-500">
-                      {bank.branchName || "Şube belirtilmemiş"}
-                    </div>
-                    {bank.contactPerson && (
-                      <div className="text-xs text-gray-400">
-                        İletişim: {bank.contactPerson}
+                  <div className="space-y-2">
+                    <Label htmlFor="edit-code">Banka Kodu</Label>
+                    <Input
+                      id="edit-code"
+                      value={formData.code}
+                      onChange={(e) => setFormData((prev) => ({ ...prev, code: e.target.value.toUpperCase() }))}
+                      required
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end space-x-2">
+                  <Button type="button" variant="outline" onClick={() => setEditingBank(null)}>
+                    İptal
+                  </Button>
+                  <Button type="submit" disabled={updateBankMutation.isPending}>
+                    {updateBankMutation.isPending ? "Güncelleniyor..." : "Güncelle"}
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        )}
+
+        <div className="space-y-4">
+          {isLoading ? (
+            <div className="text-center py-4">Yükleniyor...</div>
+          ) : (
+            <div className="grid gap-4">
+              {banks?.map((bank: any) => (
+                <Card key={bank.id}>
+                  <CardContent className="flex items-center justify-between p-4">
+                    <div>
+                      <h3 className="font-semibold">{bank.name}</h3>
+                      <div className="flex items-center gap-2 mt-1">
+                        <Badge variant="outline">{bank.code}</Badge>
+                        <span className="text-sm text-gray-500">
+                          {new Date(bank.createdAt).toLocaleDateString("tr-TR")}
+                        </span>
                       </div>
-                    )}
-                  </div>
-                )}
-              </div>
-              
-              <div className="flex items-center space-x-2 ml-4">
-                <Badge variant="secondary">
-                  {bank.status === 'aktif' ? 'Aktif' : 'Pasif'}
-                </Badge>
-                
-                {editingId === bank.id ? (
-                  <div className="flex space-x-1">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={saveEdit}
-                      disabled={updateMutation.isPending}
-                    >
-                      <Save className="w-4 h-4" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={cancelEdit}
-                    >
-                      <X className="w-4 h-4" />
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="flex space-x-1">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => startEdit(bank)}
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => deleteBank(bank.id)}
-                      disabled={deleteMutation.isPending}
-                      className="text-red-600 hover:text-red-700"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-          
-          {(!banks || banks.length === 0) && (
-            <div className="text-center py-8 text-gray-500">
-              Henüz banka bulunmuyor
+                    </div>
+                    <div className="flex space-x-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleEdit(bank)}
+                        disabled={editingBank?.id === bank.id}
+                      >
+                        <Edit className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleDelete(bank.id)}
+                        disabled={deleteBankMutation.isPending}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              ))}
             </div>
           )}
         </div>
-
-        <div className="flex justify-end pt-4">
-          <Button onClick={() => onOpenChange(false)}>
-            Kapat
-          </Button>
-        </div>
       </DialogContent>
     </Dialog>
-  );
+  )
 }

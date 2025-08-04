@@ -1,395 +1,256 @@
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { useToast } from "@/hooks/use-toast";
-import { queryClient, apiRequest } from "@/lib/queryClient";
-import { insertGuaranteeLetterSchema } from "@shared/schema";
-import { z } from "zod";
+"use client"
 
-const formSchema = insertGuaranteeLetterSchema.extend({
-  contractAmount: z.string().transform(val => val.toString()),
-  letterPercentage: z.string().transform(val => val.toString()),
-  letterAmount: z.string().transform(val => val.toString()),
-  commissionRate: z.string().transform(val => val.toString()),
-  bsmvAndOtherCosts: z.string().transform(val => val.toString()),
-});
+import type React from "react"
 
-type FormData = z.infer<typeof formSchema>;
+import { useState } from "react"
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { useToast } from "@/hooks/use-toast"
 
 interface AddLetterModalProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  open: boolean
+  onOpenChange: (open: boolean) => void
 }
 
-export default function AddLetterModal({ open, onOpenChange }: AddLetterModalProps) {
-  const { toast } = useToast();
+export function AddLetterModal({ open, onOpenChange }: AddLetterModalProps) {
+  const [formData, setFormData] = useState({
+    letterNumber: "",
+    bankId: "",
+    projectId: "",
+    amount: "",
+    currency: "TRY",
+    issueDate: "",
+    expiryDate: "",
+    type: "",
+    status: "active",
+  })
 
-  const { data: projects } = useQuery({
-    queryKey: ['/api/projects'],
-    enabled: open,
-  });
+  const { toast } = useToast()
+  const queryClient = useQueryClient()
 
   const { data: banks } = useQuery({
-    queryKey: ['/api/banks'],
-    enabled: open,
-  });
-
-  const form = useForm<FormData>({
-    resolver: zodResolver(formSchema),
-    defaultValues: {
-      letterType: "",
-      contractAmount: "",
-      letterPercentage: "",
-      letterAmount: "",
-      commissionRate: "",
-      bsmvAndOtherCosts: "0",
-      currency: "TRY",
-      purchaseDate: "",
-      letterDate: "",
-      status: "aktif",
-      notes: "",
+    queryKey: ["banks"],
+    queryFn: async () => {
+      const response = await fetch("/api/banks")
+      if (!response.ok) throw new Error("Failed to fetch banks")
+      return response.json()
     },
-  });
+  })
+
+  const { data: projects } = useQuery({
+    queryKey: ["projects"],
+    queryFn: async () => {
+      const response = await fetch("/api/projects")
+      if (!response.ok) throw new Error("Failed to fetch projects")
+      return response.json()
+    },
+  })
 
   const createLetterMutation = useMutation({
-    mutationFn: async (data: FormData) => {
-      // Calculate letter amount if not provided
-      const contractAmount = parseFloat(data.contractAmount);
-      const percentage = parseFloat(data.letterPercentage);
-      const calculatedAmount = (contractAmount * percentage) / 100;
-      
-      const response = await apiRequest('POST', '/api/guarantee-letters', {
-        ...data,
-        contractAmount: data.contractAmount,
-        letterPercentage: data.letterPercentage,
-        letterAmount: data.letterAmount || calculatedAmount.toString(),
-        commissionRate: data.commissionRate,
-      });
-      return response.json();
+    mutationFn: async (data: any) => {
+      const response = await fetch("/api/letters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      })
+      if (!response.ok) throw new Error("Failed to create letter")
+      return response.json()
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/guarantee-letters'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/dashboard-stats'] });
-      toast({
-        title: "Başarılı",
-        description: "Teminat mektubu eklendi",
-      });
-      form.reset();
-      onOpenChange(false);
+      queryClient.invalidateQueries({ queryKey: ["letters"] })
+      queryClient.invalidateQueries({ queryKey: ["analytics"] })
+      toast({ title: "Başarılı", description: "Teminat mektubu başarıyla eklendi" })
+      setFormData({
+        letterNumber: "",
+        bankId: "",
+        projectId: "",
+        amount: "",
+        currency: "TRY",
+        issueDate: "",
+        expiryDate: "",
+        type: "",
+        status: "active",
+      })
+      onOpenChange(false)
     },
     onError: () => {
-      toast({
-        title: "Hata",
-        description: "Teminat mektubu eklenemedi",
-        variant: "destructive",
-      });
+      toast({ title: "Hata", description: "Teminat mektubu eklenirken hata oluştu", variant: "destructive" })
     },
-  });
+  })
 
-  const onSubmit = (data: FormData) => {
-    createLetterMutation.mutate(data);
-  };
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault()
 
-  // Calculate letter amount when contract amount or percentage changes
-  const contractAmount = form.watch("contractAmount");
-  const letterPercentage = form.watch("letterPercentage");
-
-  const calculateLetterAmount = () => {
-    if (contractAmount && letterPercentage) {
-      const amount = (parseFloat(contractAmount) * parseFloat(letterPercentage)) / 100;
-      form.setValue("letterAmount", amount.toString());
+    if (
+      !formData.letterNumber ||
+      !formData.bankId ||
+      !formData.projectId ||
+      !formData.amount ||
+      !formData.issueDate ||
+      !formData.expiryDate ||
+      !formData.type
+    ) {
+      toast({ title: "Hata", description: "Tüm alanları doldurun", variant: "destructive" })
+      return
     }
-  };
+
+    createLetterMutation.mutate({
+      ...formData,
+      amount: Number.parseFloat(formData.amount),
+    })
+  }
+
+  const letterTypes = ["Teminat Mektubu", "Avans Teminat Mektubu", "Kesin Teminat Mektubu", "Geçici Teminat Mektubu"]
+
+  const currencies = ["TRY", "USD", "EUR", "GBP"]
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[600px] max-h-[80vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Yeni Teminat Mektubu Ekle</DialogTitle>
         </DialogHeader>
-        
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <FormField
-                control={form.control}
-                name="bankId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Mektup Veren Banka</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Banka Seçiniz" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {Array.isArray(banks) && banks.map((bank: any) => (
-                          <SelectItem key={bank.id} value={bank.id}>
-                            {bank.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="letterType"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Mektup Türü</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Tür Seçiniz" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="teminat">Teminat Mektubu</SelectItem>
-                        <SelectItem value="avans">Avans Teminat Mektubu</SelectItem>
-                        <SelectItem value="kesin-teminat">Kesin Teminat Mektubu</SelectItem>
-                        <SelectItem value="gecici-teminat">Geçici Teminat Mektubu</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="projectId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Proje</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Proje Seçiniz" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {Array.isArray(projects) && projects.map((project: any) => (
-                          <SelectItem key={project.id} value={project.id}>
-                            {project.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="currency"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Para Birimi</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="TRY">TRY - Türk Lirası</SelectItem>
-                        <SelectItem value="USD">USD - Amerikan Doları</SelectItem>
-                        <SelectItem value="EUR">EUR - Euro</SelectItem>
-                        <SelectItem value="IQD">IQD - Irak Dinarı</SelectItem>
-                        <SelectItem value="GBP">GBP - İngiliz Sterlini</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="contractAmount"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Proje Sözleşme Tutarı</FormLabel>
-                    <FormControl>
-                      <Input 
-                        type="number" 
-                        step="0.01" 
-                        placeholder="0.00" 
-                        {...field}
-                        onBlur={calculateLetterAmount}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="letterPercentage"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Mektup Tutarı (%)</FormLabel>
-                    <FormControl>
-                      <Input 
-                        type="number" 
-                        step="0.01" 
-                        placeholder="5.00" 
-                        {...field}
-                        onBlur={calculateLetterAmount}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="letterAmount"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Mektup Tutarı</FormLabel>
-                    <FormControl>
-                      <Input type="number" step="0.01" placeholder="0.00" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="commissionRate"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Komisyon Oranı (%)</FormLabel>
-                    <FormControl>
-                      <Input type="number" step="0.01" placeholder="1.50" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="bsmvAndOtherCosts"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>BSMV ve Diğer Masraflar</FormLabel>
-                    <FormControl>
-                      <Input type="number" step="0.01" placeholder="0.00" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="purchaseDate"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Mektup Alım Tarihi</FormLabel>
-                    <FormControl>
-                      <Input type="date" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="letterDate"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Mektup Tarihi</FormLabel>
-                    <FormControl>
-                      <Input type="date" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="expiryDate"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Son Geçerlilik Tarihi</FormLabel>
-                    <FormControl>
-                      <Input type="date" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <FormField
-                control={form.control}
-                name="status"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Durum</FormLabel>
-                    <Select onValueChange={field.onChange} defaultValue={field.value}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="aktif">Aktif</SelectItem>
-                        <SelectItem value="beklemede">Beklemede</SelectItem>
-                        <SelectItem value="kapali">Kapalı</SelectItem>
-                        <SelectItem value="iptal">İptal</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="letterNumber">Mektup Numarası</Label>
+              <Input
+                id="letterNumber"
+                value={formData.letterNumber}
+                onChange={(e) => setFormData((prev) => ({ ...prev, letterNumber: e.target.value }))}
+                placeholder="TM-0001"
+                required
               />
             </div>
-
-            <FormField
-              control={form.control}
-              name="notes"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Notlar</FormLabel>
-                  <FormControl>
-                    <Textarea placeholder="Ek notlar..." {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-
-            <div className="flex items-center justify-end space-x-3 pt-6 border-t border-gray-200">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                İptal
-              </Button>
-              <Button type="submit" disabled={createLetterMutation.isPending}>
-                {createLetterMutation.isPending ? "Kaydediliyor..." : "Kaydet"}
-              </Button>
+            <div className="space-y-2">
+              <Label htmlFor="type">Mektup Türü</Label>
+              <Select
+                value={formData.type}
+                onValueChange={(value) => setFormData((prev) => ({ ...prev, type: value }))}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Tür seçin" />
+                </SelectTrigger>
+                <SelectContent>
+                  {letterTypes.map((type) => (
+                    <SelectItem key={type} value={type}>
+                      {type}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-          </form>
-        </Form>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="bankId">Banka</Label>
+              <Select
+                value={formData.bankId}
+                onValueChange={(value) => setFormData((prev) => ({ ...prev, bankId: value }))}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Banka seçin" />
+                </SelectTrigger>
+                <SelectContent>
+                  {banks?.map((bank: any) => (
+                    <SelectItem key={bank.id} value={bank.id}>
+                      {bank.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="projectId">Proje</Label>
+              <Select
+                value={formData.projectId}
+                onValueChange={(value) => setFormData((prev) => ({ ...prev, projectId: value }))}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Proje seçin" />
+                </SelectTrigger>
+                <SelectContent>
+                  {projects?.map((project: any) => (
+                    <SelectItem key={project.id} value={project.id}>
+                      {project.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="amount">Tutar</Label>
+              <Input
+                id="amount"
+                type="number"
+                step="0.01"
+                value={formData.amount}
+                onChange={(e) => setFormData((prev) => ({ ...prev, amount: e.target.value }))}
+                placeholder="0.00"
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="currency">Para Birimi</Label>
+              <Select
+                value={formData.currency}
+                onValueChange={(value) => setFormData((prev) => ({ ...prev, currency: value }))}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {currencies.map((currency) => (
+                    <SelectItem key={currency} value={currency}>
+                      {currency}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="issueDate">Düzenleme Tarihi</Label>
+              <Input
+                id="issueDate"
+                type="date"
+                value={formData.issueDate}
+                onChange={(e) => setFormData((prev) => ({ ...prev, issueDate: e.target.value }))}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="expiryDate">Vade Tarihi</Label>
+              <Input
+                id="expiryDate"
+                type="date"
+                value={formData.expiryDate}
+                onChange={(e) => setFormData((prev) => ({ ...prev, expiryDate: e.target.value }))}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end space-x-2">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+              İptal
+            </Button>
+            <Button type="submit" disabled={createLetterMutation.isPending}>
+              {createLetterMutation.isPending ? "Ekleniyor..." : "Ekle"}
+            </Button>
+          </div>
+        </form>
       </DialogContent>
     </Dialog>
-  );
+  )
 }

@@ -1,186 +1,186 @@
-import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Pencil, Trash2, Save, X } from "lucide-react";
-import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
-import type { Project } from "@shared/schema";
+"use client"
+
+import type React from "react"
+
+import { useState } from "react"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Trash2, Edit } from "lucide-react"
+import { useToast } from "@/hooks/use-toast"
 
 interface ManageProjectsModalProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  open: boolean
+  onOpenChange: (open: boolean) => void
 }
 
-export default function ManageProjectsModal({ open, onOpenChange }: ManageProjectsModalProps) {
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editName, setEditName] = useState("");
-  const { toast } = useToast();
-  const queryClient = useQueryClient();
+export function ManageProjectsModal({ open, onOpenChange }: ManageProjectsModalProps) {
+  const [editingProject, setEditingProject] = useState<any>(null)
+  const [formData, setFormData] = useState({ name: "", description: "" })
+  const { toast } = useToast()
+  const queryClient = useQueryClient()
 
-  const { data: projects } = useQuery<Project[]>({
-    queryKey: ['/api/projects'],
-    enabled: open,
-  });
+  const { data: projects, isLoading } = useQuery({
+    queryKey: ["projects"],
+    queryFn: async () => {
+      const response = await fetch("/api/projects")
+      if (!response.ok) throw new Error("Failed to fetch projects")
+      return response.json()
+    },
+  })
 
-  const updateMutation = useMutation({
-    mutationFn: ({ id, data }: { id: string; data: any }) => 
-      apiRequest('PATCH', `/api/projects/${id}`, data),
+  const deleteProjectMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const response = await fetch(`/api/projects/${id}`, { method: "DELETE" })
+      if (!response.ok) throw new Error("Failed to delete project")
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/projects'] });
-      toast({
-        title: "Başarılı",
-        description: "Proje güncellendi.",
-      });
-      setEditingId(null);
+      queryClient.invalidateQueries({ queryKey: ["projects"] })
+      toast({ title: "Başarılı", description: "Proje başarıyla silindi" })
     },
     onError: () => {
-      toast({
-        title: "Hata",
-        description: "Proje güncellenemedi.",
-        variant: "destructive",
-      });
+      toast({ title: "Hata", description: "Proje silinirken hata oluştu", variant: "destructive" })
     },
-  });
+  })
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => apiRequest('DELETE', `/api/projects/${id}`),
+  const updateProjectMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: any }) => {
+      const response = await fetch(`/api/projects/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      })
+      if (!response.ok) throw new Error("Failed to update project")
+      return response.json()
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/projects'] });
-      toast({
-        title: "Başarılı",
-        description: "Proje silindi.",
-      });
+      queryClient.invalidateQueries({ queryKey: ["projects"] })
+      toast({ title: "Başarılı", description: "Proje başarıyla güncellendi" })
+      setEditingProject(null)
+      setFormData({ name: "", description: "" })
     },
     onError: () => {
-      toast({
-        title: "Hata",
-        description: "Proje silinemedi.",
-        variant: "destructive",
-      });
+      toast({ title: "Hata", description: "Proje güncellenirken hata oluştu", variant: "destructive" })
     },
-  });
+  })
 
-  const startEdit = (project: Project) => {
-    setEditingId(project.id);
-    setEditName(project.name);
-  };
+  const handleEdit = (project: any) => {
+    setEditingProject(project)
+    setFormData({ name: project.name, description: project.description || "" })
+  }
 
-  const saveEdit = () => {
-    if (editingId && editName.trim()) {
-      updateMutation.mutate({
-        id: editingId,
-        data: { name: editName.trim() }
-      });
+  const handleUpdate = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!formData.name.trim()) {
+      toast({ title: "Hata", description: "Proje adı gereklidir", variant: "destructive" })
+      return
     }
-  };
+    updateProjectMutation.mutate({
+      id: editingProject.id,
+      data: {
+        name: formData.name.trim(),
+        description: formData.description.trim() || undefined,
+      },
+    })
+  }
 
-  const cancelEdit = () => {
-    setEditingId(null);
-    setEditName("");
-  };
-
-  const deleteProject = (id: string) => {
+  const handleDelete = (id: string) => {
     if (confirm("Bu projeyi silmek istediğinizden emin misiniz?")) {
-      deleteMutation.mutate(id);
+      deleteProjectMutation.mutate(id)
     }
-  };
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="sm:max-w-[700px] max-h-[80vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Proje Yönetimi</DialogTitle>
+          <DialogTitle>Projeleri Yönet</DialogTitle>
         </DialogHeader>
 
-        <div className="space-y-4 max-h-96 overflow-y-auto">
-          {Array.isArray(projects) && projects.map((project) => (
-            <div key={project.id} className="flex items-center justify-between p-3 border rounded-lg">
-              <div className="flex-1">
-                {editingId === project.id ? (
+        {editingProject && (
+          <Card className="mb-4">
+            <CardHeader>
+              <CardTitle className="text-lg">Proje Düzenle</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleUpdate} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="edit-name">Proje Adı</Label>
                   <Input
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    className="mr-2"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') saveEdit();
-                      if (e.key === 'Escape') cancelEdit();
-                    }}
+                    id="edit-name"
+                    value={formData.name}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, name: e.target.value }))}
+                    required
                   />
-                ) : (
-                  <div>
-                    <div className="font-medium">{project.name}</div>
-                    <div className="text-sm text-gray-500">
-                      {project.description || "Açıklama yok"}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit-description">Açıklama</Label>
+                  <Textarea
+                    id="edit-description"
+                    value={formData.description}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, description: e.target.value }))}
+                    rows={3}
+                  />
+                </div>
+                <div className="flex justify-end space-x-2">
+                  <Button type="button" variant="outline" onClick={() => setEditingProject(null)}>
+                    İptal
+                  </Button>
+                  <Button type="submit" disabled={updateProjectMutation.isPending}>
+                    {updateProjectMutation.isPending ? "Güncelleniyor..." : "Güncelle"}
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
+        )}
+
+        <div className="space-y-4">
+          {isLoading ? (
+            <div className="text-center py-4">Yükleniyor...</div>
+          ) : (
+            <div className="grid gap-4">
+              {projects?.map((project: any) => (
+                <Card key={project.id}>
+                  <CardContent className="p-4">
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <h3 className="font-semibold">{project.name}</h3>
+                        {project.description && <p className="text-sm text-gray-600 mt-1">{project.description}</p>}
+                        <span className="text-xs text-gray-500 mt-2 block">
+                          {new Date(project.createdAt).toLocaleDateString("tr-TR")}
+                        </span>
+                      </div>
+                      <div className="flex space-x-2 ml-4">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleEdit(project)}
+                          disabled={editingProject?.id === project.id}
+                        >
+                          <Edit className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleDelete(project.id)}
+                          disabled={deleteProjectMutation.isPending}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-                )}
-              </div>
-              
-              <div className="flex items-center space-x-2 ml-4">
-                <Badge variant="secondary">
-                  {project.status === 'aktif' ? 'Aktif' : 
-                   project.status === 'beklemede' ? 'Beklemede' : 
-                   project.status === 'tamamlandi' ? 'Tamamlandı' : 'İptal'}
-                </Badge>
-                
-                {editingId === project.id ? (
-                  <div className="flex space-x-1">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={saveEdit}
-                      disabled={updateMutation.isPending}
-                    >
-                      <Save className="w-4 h-4" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={cancelEdit}
-                    >
-                      <X className="w-4 h-4" />
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="flex space-x-1">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => startEdit(project)}
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => deleteProject(project.id)}
-                      disabled={deleteMutation.isPending}
-                      className="text-red-600 hover:text-red-700"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </div>
-          ))}
-          
-          {(!projects || projects.length === 0) && (
-            <div className="text-center py-8 text-gray-500">
-              Henüz proje bulunmuyor
+                  </CardContent>
+                </Card>
+              ))}
             </div>
           )}
         </div>
-
-        <div className="flex justify-end pt-4">
-          <Button onClick={() => onOpenChange(false)}>
-            Kapat
-          </Button>
-        </div>
       </DialogContent>
     </Dialog>
-  );
+  )
 }

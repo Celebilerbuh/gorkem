@@ -1,99 +1,97 @@
-import { sql } from "drizzle-orm";
-import { mysqlTable, text, varchar, decimal, date, timestamp, int, boolean } from "drizzle-orm/mysql-core";
-import { relations } from "drizzle-orm";
-import { createInsertSchema } from "drizzle-zod";
-import { z } from "zod";
+import { mysqlTable, varchar, decimal, date, timestamp, text } from "drizzle-orm/mysql-core"
+import { createInsertSchema, createSelectSchema } from "drizzle-zod"
+import { relations } from "drizzle-orm"
 
+// Banks table
+export const banks = mysqlTable("banks", {
+  id: varchar("id", { length: 36 })
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  name: varchar("name", { length: 255 }).notNull(),
+  code: varchar("code", { length: 10 }).notNull().unique(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+})
+
+// Projects table
 export const projects = mysqlTable("projects", {
-  id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+  id: varchar("id", { length: 36 })
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
   name: varchar("name", { length: 255 }).notNull(),
   description: text("description"),
-  status: varchar("status", { length: 50 }).notNull().default("active"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+})
 
-export const banks = mysqlTable("banks", {
-  id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
-  name: varchar("name", { length: 255 }).notNull(),
-  code: varchar("code", { length: 50 }),
-  contactInfo: text("contact_info"),
-  status: varchar("status", { length: 50 }).notNull().default("active"),
+// Letters table
+export const letters = mysqlTable("letters", {
+  id: varchar("id", { length: 36 })
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  letterNumber: varchar("letter_number", { length: 100 }).notNull(),
+  bankId: varchar("bank_id", { length: 36 }).notNull(),
+  projectId: varchar("project_id", { length: 36 }).notNull(),
+  amount: decimal("amount", { precision: 15, scale: 2 }).notNull().default("0.00"),
+  currency: varchar("currency", { length: 3 }).notNull().default("TRY"),
+  issueDate: date("issue_date").notNull(),
+  expiryDate: date("expiry_date").notNull(),
+  type: varchar("type", { length: 50 }).notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("active"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+})
 
-export const currencies = mysqlTable("currencies", {
-  id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
-  code: varchar("code", { length: 3 }).notNull().unique(),
-  name: varchar("name", { length: 255 }).notNull(),
-  symbol: varchar("symbol", { length: 10 }),
-  isActive: boolean("is_active").default(true),
-});
+// Credits table
+export const credits = mysqlTable("credits", {
+  id: varchar("id", { length: 36 })
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
+  bankId: varchar("bank_id", { length: 36 }).notNull(),
+  projectId: varchar("project_id", { length: 36 }).notNull(),
+  amount: decimal("amount", { precision: 15, scale: 2 }).notNull().default("0.00"),
+  currency: varchar("currency", { length: 3 }).notNull().default("TRY"),
+  interestRate: decimal("interest_rate", { precision: 5, scale: 2 }).notNull().default("0.00"),
+  startDate: date("start_date").notNull(),
+  endDate: date("end_date").notNull(),
+  status: varchar("status", { length: 20 }).notNull().default("active"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+})
 
+// Exchange rates table
 export const exchangeRates = mysqlTable("exchange_rates", {
-  id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
+  id: varchar("id", { length: 36 })
+    .primaryKey()
+    .$defaultFn(() => crypto.randomUUID()),
   fromCurrency: varchar("from_currency", { length: 3 }).notNull(),
   toCurrency: varchar("to_currency", { length: 3 }).notNull(),
-  rate: decimal("rate", { precision: 12, scale: 6 }).notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
-
-export const guaranteeLetters = mysqlTable("guarantee_letters", {
-  id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
-  bankId: varchar("bank_id", { length: 36 }).notNull().references(() => banks.id),
-  projectId: varchar("project_id", { length: 36 }).notNull().references(() => projects.id),
-  letterType: varchar("letter_type", { length: 50 }).notNull(), // teminat, avans, kesin-teminat, gecici-teminat
-  contractAmount: decimal("contract_amount", { precision: 15, scale: 2 }).notNull(),
-  letterPercentage: decimal("letter_percentage", { precision: 5, scale: 2 }).notNull(),
-  letterAmount: decimal("letter_amount", { precision: 15, scale: 2 }).notNull(),
-  commissionRate: decimal("commission_rate", { precision: 5, scale: 2 }).notNull(),
-  bsmvAndOtherCosts: decimal("bsmv_and_other_costs", { precision: 15, scale: 2 }).default("0").notNull(),
-  currency: varchar("currency", { length: 3 }).notNull(),
-  purchaseDate: date("purchase_date").notNull(),
-  letterDate: date("letter_date").notNull(),
-  expiryDate: date("expiry_date"),
-  status: varchar("status", { length: 50 }).notNull().default("aktif"), // aktif, beklemede, kapali, iptal
-  notes: text("notes"),
+  rate: decimal("rate", { precision: 10, scale: 6 }).notNull(),
+  date: date("date").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
-
-export const credits = mysqlTable("credits", {
-  id: varchar("id", { length: 36 }).primaryKey().default(sql`(UUID())`),
-  bankId: varchar("bank_id", { length: 36 }).notNull().references(() => banks.id),
-  projectId: varchar("project_id", { length: 36 }).notNull().references(() => projects.id),
-  principalAmount: decimal("principal_amount", { precision: 15, scale: 2 }).notNull(),
-  interestAmount: decimal("interest_amount", { precision: 15, scale: 2 }).notNull(),
-  totalRepaidAmount: decimal("total_repaid_amount", { precision: 15, scale: 2 }).default("0").notNull(),
-  currency: varchar("currency", { length: 3 }).notNull(),
-  creditDate: date("credit_date").notNull(),
-  maturityDate: date("maturity_date").notNull(),
-  status: varchar("status", { length: 50 }).notNull().default("devam-ediyor"), // devam-ediyor, kapali, iptal
-  notes: text("notes"),
-  createdAt: timestamp("created_at").defaultNow().notNull(),
-  updatedAt: timestamp("updated_at").defaultNow().notNull(),
-});
+})
 
 // Relations
-export const projectsRelations = relations(projects, ({ many }) => ({
-  guaranteeLetters: many(guaranteeLetters),
-  credits: many(credits),
-}));
-
 export const banksRelations = relations(banks, ({ many }) => ({
-  guaranteeLetters: many(guaranteeLetters),
+  letters: many(letters),
   credits: many(credits),
-}));
+}))
 
-export const guaranteeLettersRelations = relations(guaranteeLetters, ({ one }) => ({
+export const projectsRelations = relations(projects, ({ many }) => ({
+  letters: many(letters),
+  credits: many(credits),
+}))
+
+export const lettersRelations = relations(letters, ({ one }) => ({
   bank: one(banks, {
-    fields: [guaranteeLetters.bankId],
+    fields: [letters.bankId],
     references: [banks.id],
   }),
   project: one(projects, {
-    fields: [guaranteeLetters.projectId],
+    fields: [letters.projectId],
     references: [projects.id],
   }),
-}));
+}))
 
 export const creditsRelations = relations(credits, ({ one }) => ({
   bank: one(banks, {
@@ -104,66 +102,35 @@ export const creditsRelations = relations(credits, ({ one }) => ({
     fields: [credits.projectId],
     references: [projects.id],
   }),
-}));
+}))
 
-// Schemas
-export const insertProjectSchema = createInsertSchema(projects).omit({
-  id: true,
-  createdAt: true,
-});
+// Zod schemas
+export const insertBankSchema = createInsertSchema(banks)
+export const selectBankSchema = createSelectSchema(banks)
+export const updateBankSchema = insertBankSchema.partial().omit({ id: true })
 
-export const insertBankSchema = createInsertSchema(banks).omit({
-  id: true,
-  createdAt: true,
-});
+export const insertProjectSchema = createInsertSchema(projects)
+export const selectProjectSchema = createSelectSchema(projects)
+export const updateProjectSchema = insertProjectSchema.partial().omit({ id: true })
 
-export const insertCurrencySchema = createInsertSchema(currencies).omit({
-  id: true,
-});
+export const insertLetterSchema = createInsertSchema(letters)
+export const selectLetterSchema = createSelectSchema(letters)
+export const updateLetterSchema = insertLetterSchema.partial().omit({ id: true })
 
-export const insertExchangeRateSchema = createInsertSchema(exchangeRates).omit({
-  id: true,
-  updatedAt: true,
-});
+export const insertCreditSchema = createInsertSchema(credits)
+export const selectCreditSchema = createSelectSchema(credits)
+export const updateCreditSchema = insertCreditSchema.partial().omit({ id: true })
 
-export const insertGuaranteeLetterSchema = createInsertSchema(guaranteeLetters).omit({
-  id: true,
-  createdAt: true,
-  updatedAt: true,
-});
+export const insertExchangeRateSchema = createInsertSchema(exchangeRates)
+export const selectExchangeRateSchema = createSelectSchema(exchangeRates)
 
-export const insertCreditSchema = createInsertSchema(credits).omit({
-  id: true,
-  createdAt: true,
-  updatedAt: true,
-});
-
-// Types
-export type Project = typeof projects.$inferSelect;
-export type InsertProject = z.infer<typeof insertProjectSchema>;
-
-export type Bank = typeof banks.$inferSelect;
-export type InsertBank = z.infer<typeof insertBankSchema>;
-
-export type Currency = typeof currencies.$inferSelect;
-export type InsertCurrency = z.infer<typeof insertCurrencySchema>;
-
-export type ExchangeRate = typeof exchangeRates.$inferSelect;
-export type InsertExchangeRate = z.infer<typeof insertExchangeRateSchema>;
-
-export type GuaranteeLetter = typeof guaranteeLetters.$inferSelect;
-export type InsertGuaranteeLetter = z.infer<typeof insertGuaranteeLetterSchema>;
-
-export type Credit = typeof credits.$inferSelect;
-export type InsertCredit = z.infer<typeof insertCreditSchema>;
-
-// Extended types with relations
-export type GuaranteeLetterWithRelations = GuaranteeLetter & {
-  bank: Bank | null;
-  project: Project | null;
-};
-
-export type CreditWithRelations = Credit & {
-  bank: Bank | null;
-  project: Project | null;
-};
+export type Bank = typeof banks.$inferSelect
+export type NewBank = typeof banks.$inferInsert
+export type Project = typeof projects.$inferSelect
+export type NewProject = typeof projects.$inferInsert
+export type Letter = typeof letters.$inferSelect
+export type NewLetter = typeof letters.$inferInsert
+export type Credit = typeof credits.$inferSelect
+export type NewCredit = typeof credits.$inferInsert
+export type ExchangeRate = typeof exchangeRates.$inferSelect
+export type NewExchangeRate = typeof exchangeRates.$inferInsert

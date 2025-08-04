@@ -1,161 +1,267 @@
-import { useState } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Card, CardContent } from "@/components/ui/card";
-import { useToast } from "@/hooks/use-toast";
-import { queryClient, apiRequest } from "@/lib/queryClient";
-import { useCurrency } from "@/hooks/use-currency";
+"use client"
+
+import type React from "react"
+
+import { useState } from "react"
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { ArrowRightLeft } from "lucide-react"
+import { useToast } from "@/hooks/use-toast"
 
 interface CurrencyConverterModalProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  open: boolean
+  onOpenChange: (open: boolean) => void
 }
 
 export default function CurrencyConverterModal({ open, onOpenChange }: CurrencyConverterModalProps) {
-  const [sourceCurrency, setSourceCurrency] = useState("USD");
-  const [targetCurrency, setTargetCurrency] = useState("TRY");
-  const [exchangeRate, setExchangeRate] = useState("");
-  const { toast } = useToast();
-  const { currencies } = useCurrency();
+  const [amount, setAmount] = useState("")
+  const [fromCurrency, setFromCurrency] = useState("TRY")
+  const [toCurrency, setToCurrency] = useState("USD")
+  const [result, setResult] = useState<number | null>(null)
+  const [newRate, setNewRate] = useState({ from: "USD", to: "TRY", rate: "" })
 
-  const { data: rates } = useQuery({
-    queryKey: ['/api/exchange-rates'],
-    enabled: open,
-  });
+  const { toast } = useToast()
+  const queryClient = useQueryClient()
 
-  const saveRateMutation = useMutation({
-    mutationFn: async (data: { fromCurrency: string; toCurrency: string; rate: string }) => {
-      const response = await apiRequest('POST', '/api/exchange-rates', {
-        fromCurrency: data.fromCurrency,
-        toCurrency: data.toCurrency,
-        rate: data.rate,
-      });
-      return response.json();
+  const { data: exchangeRates } = useQuery({
+    queryKey: ["exchange-rates"],
+    queryFn: async () => {
+      const response = await fetch("/api/exchange-rates")
+      if (!response.ok) throw new Error("Failed to fetch exchange rates")
+      return response.json()
+    },
+  })
+
+  const createRateMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const response = await fetch("/api/exchange-rates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fromCurrency: data.from,
+          toCurrency: data.to,
+          rate: Number.parseFloat(data.rate),
+          date: new Date().toISOString().split("T")[0],
+        }),
+      })
+      if (!response.ok) throw new Error("Failed to create exchange rate")
+      return response.json()
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/exchange-rates'] });
-      toast({
-        title: "Başarılı",
-        description: "Kur katsayısı kaydedildi",
-      });
-      setExchangeRate("");
+      queryClient.invalidateQueries({ queryKey: ["exchange-rates"] })
+      toast({ title: "Başarılı", description: "Kur oranı başarıyla eklendi" })
+      setNewRate({ from: "USD", to: "TRY", rate: "" })
     },
     onError: () => {
-      toast({
-        title: "Hata",
-        description: "Kur katsayısı kaydedilemedi",
-        variant: "destructive",
-      });
+      toast({ title: "Hata", description: "Kur oranı eklenirken hata oluştu", variant: "destructive" })
     },
-  });
+  })
 
-  const handleSaveRate = () => {
-    if (!sourceCurrency || !targetCurrency || !exchangeRate) {
-      toast({
-        title: "Hata",
-        description: "Tüm alanları doldurun",
-        variant: "destructive",
-      });
-      return;
+  const currencies = ["TRY", "USD", "EUR", "GBP"]
+
+  const handleConvert = () => {
+    if (!amount || !exchangeRates) return
+
+    const rate = exchangeRates.find((r: any) => r.fromCurrency === fromCurrency && r.toCurrency === toCurrency)
+
+    if (rate) {
+      setResult(Number.parseFloat(amount) * Number.parseFloat(rate.rate))
+    } else {
+      // Try reverse conversion
+      const reverseRate = exchangeRates.find((r: any) => r.fromCurrency === toCurrency && r.toCurrency === fromCurrency)
+      if (reverseRate) {
+        setResult(Number.parseFloat(amount) / Number.parseFloat(reverseRate.rate))
+      } else {
+        toast({ title: "Hata", description: "Bu para birimleri için kur oranı bulunamadı", variant: "destructive" })
+      }
     }
+  }
 
-    saveRateMutation.mutate({
-      fromCurrency: sourceCurrency,
-      toCurrency: targetCurrency,
-      rate: exchangeRate,
-    });
-  };
+  const handleAddRate = (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!newRate.rate) {
+      toast({ title: "Hata", description: "Kur oranını girin", variant: "destructive" })
+      return
+    }
+    createRateMutation.mutate(newRate)
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="sm:max-w-[600px] max-h-[80vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Kur Katsayıları Yönetimi</DialogTitle>
+          <DialogTitle>Kur Çevirici</DialogTitle>
         </DialogHeader>
-        
+
         <div className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div>
-              <Label htmlFor="sourceCurrency">Kaynak Para Birimi</Label>
-              <Select value={sourceCurrency} onValueChange={setSourceCurrency}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {currencies.map(currency => (
-                    <SelectItem key={currency.code} value={currency.code}>
-                      {currency.code} - {currency.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            
-            <div>
-              <Label htmlFor="targetCurrency">Hedef Para Birimi</Label>
-              <Select value={targetCurrency} onValueChange={setTargetCurrency}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {currencies.map(currency => (
-                    <SelectItem key={currency.code} value={currency.code}>
-                      {currency.code} - {currency.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            
-            <div>
-              <Label htmlFor="exchangeRate">Katsayı</Label>
-              <Input
-                id="exchangeRate"
-                type="number"
-                step="0.0001"
-                value={exchangeRate}
-                onChange={(e) => setExchangeRate(e.target.value)}
-                placeholder="1.0000"
-              />
-            </div>
-          </div>
-
-          <Button 
-            onClick={handleSaveRate} 
-            disabled={saveRateMutation.isPending}
-            className="w-full"
-          >
-            {saveRateMutation.isPending ? "Kaydediliyor..." : "Katsayı Ekle/Güncelle"}
-          </Button>
-
+          {/* Currency Converter */}
           <Card>
-            <CardContent className="p-4">
-              <h4 className="font-medium text-gray-700 mb-3">Mevcut Kur Katsayıları</h4>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {rates?.map((rate: any) => (
-                  <div key={rate.id} className="flex items-center justify-between p-2 bg-gray-50 rounded border">
-                    <span className="text-sm font-medium">
-                      {rate.fromCurrency}/{rate.toCurrency}
+            <CardHeader>
+              <CardTitle className="text-lg">Para Birimi Çevirici</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="amount">Miktar</Label>
+                  <Input
+                    id="amount"
+                    type="number"
+                    step="0.01"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    placeholder="0.00"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="fromCurrency">Kaynak Para Birimi</Label>
+                  <Select value={fromCurrency} onValueChange={setFromCurrency}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {currencies.map((currency) => (
+                        <SelectItem key={currency} value={currency}>
+                          {currency}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="flex justify-center">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const temp = fromCurrency
+                    setFromCurrency(toCurrency)
+                    setToCurrency(temp)
+                  }}
+                >
+                  <ArrowRightLeft className="h-4 w-4" />
+                </Button>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="toCurrency">Hedef Para Birimi</Label>
+                <Select value={toCurrency} onValueChange={setToCurrency}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {currencies.map((currency) => (
+                      <SelectItem key={currency} value={currency}>
+                        {currency}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <Button onClick={handleConvert} className="w-full">
+                Çevir
+              </Button>
+
+              {result !== null && (
+                <div className="p-4 bg-gray-50 rounded-lg">
+                  <p className="text-center text-lg font-semibold">
+                    {amount} {fromCurrency} = {result.toFixed(2)} {toCurrency}
+                  </p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Add Exchange Rate */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Yeni Kur Oranı Ekle</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleAddRate} className="space-y-4">
+                <div className="grid grid-cols-3 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="newRateFrom">Kaynak</Label>
+                    <Select
+                      value={newRate.from}
+                      onValueChange={(value) => setNewRate((prev) => ({ ...prev, from: value }))}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {currencies.map((currency) => (
+                          <SelectItem key={currency} value={currency}>
+                            {currency}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="newRateTo">Hedef</Label>
+                    <Select
+                      value={newRate.to}
+                      onValueChange={(value) => setNewRate((prev) => ({ ...prev, to: value }))}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {currencies.map((currency) => (
+                          <SelectItem key={currency} value={currency}>
+                            {currency}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="newRateValue">Oran</Label>
+                    <Input
+                      id="newRateValue"
+                      type="number"
+                      step="0.000001"
+                      value={newRate.rate}
+                      onChange={(e) => setNewRate((prev) => ({ ...prev, rate: e.target.value }))}
+                      placeholder="0.000000"
+                      required
+                    />
+                  </div>
+                </div>
+                <Button type="submit" disabled={createRateMutation.isPending}>
+                  {createRateMutation.isPending ? "Ekleniyor..." : "Kur Oranı Ekle"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          {/* Current Exchange Rates */}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Mevcut Kur Oranları</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                {exchangeRates?.map((rate: any) => (
+                  <div key={rate.id} className="flex justify-between items-center p-2 bg-gray-50 rounded">
+                    <span>
+                      {rate.fromCurrency} → {rate.toCurrency}
                     </span>
-                    <span className="text-sm text-gray-600">
-                      {parseFloat(rate.rate).toFixed(4)}
-                    </span>
+                    <span className="font-semibold">{Number.parseFloat(rate.rate).toFixed(6)}</span>
                   </div>
                 ))}
-                {(!rates || rates.length === 0) && (
-                  <div className="text-sm text-gray-500 italic col-span-2">
-                    Henüz kur katsayısı tanımlanmamış
-                  </div>
-                )}
               </div>
             </CardContent>
           </Card>
         </div>
       </DialogContent>
     </Dialog>
-  );
+  )
 }

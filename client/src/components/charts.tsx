@@ -1,241 +1,164 @@
-import { useEffect, useRef } from "react";
-import Chart from "chart.js/auto";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import type { GuaranteeLetterWithRelations } from "@shared/schema";
-import { useCurrency } from "@/hooks/use-currency";
+import { useQuery } from "@tanstack/react-query"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  LineChart,
+  Line,
+} from "recharts"
 
-interface ChartsProps {
-  letters: GuaranteeLetterWithRelations[];
-}
+const COLORS = ["#0088FE", "#00C49F", "#FFBB28", "#FF8042", "#8884D8"]
 
-export default function Charts({ letters }: ChartsProps) {
-  const letterTypeChartRef = useRef<HTMLCanvasElement>(null);
-  const bankDistributionChartRef = useRef<HTMLCanvasElement>(null);
-  const monthlyTrendChartRef = useRef<HTMLCanvasElement>(null);
-  const riskAnalysisChartRef = useRef<HTMLCanvasElement>(null);
-  
-  const letterTypeChartInstanceRef = useRef<Chart | null>(null);
-  const bankDistributionChartInstanceRef = useRef<Chart | null>(null);
-  const monthlyTrendChartInstanceRef = useRef<Chart | null>(null);
-  const riskAnalysisChartInstanceRef = useRef<Chart | null>(null);
+export function Charts() {
+  const { data: letters } = useQuery({
+    queryKey: ["letters"],
+    queryFn: async () => {
+      const response = await fetch("/api/letters")
+      if (!response.ok) throw new Error("Failed to fetch letters")
+      return response.json()
+    },
+  })
 
-  const { formatCurrency } = useCurrency();
+  const { data: credits } = useQuery({
+    queryKey: ["credits"],
+    queryFn: async () => {
+      const response = await fetch("/api/credits")
+      if (!response.ok) throw new Error("Failed to fetch credits")
+      return response.json()
+    },
+  })
 
-  useEffect(() => {
-    // Clean up existing charts
-    [
-      letterTypeChartInstanceRef,
-      bankDistributionChartInstanceRef,
-      monthlyTrendChartInstanceRef,
-      riskAnalysisChartInstanceRef,
-    ].forEach(chartRef => {
-      if (chartRef.current) {
-        chartRef.current.destroy();
-        chartRef.current = null;
-      }
-    });
+  // Process data for charts
+  const lettersByBank = letters?.reduce((acc: any, letter: any) => {
+    const bankName = letter.bankName || "Bilinmiyor"
+    acc[bankName] = (acc[bankName] || 0) + 1
+    return acc
+  }, {})
 
-    if (!letters.length) return;
+  const lettersByBankData = Object.entries(lettersByBank || {}).map(([name, count]) => ({
+    name,
+    count,
+  }))
 
-    // Letter Type Distribution Chart
-    if (letterTypeChartRef.current) {
-      const letterTypeCounts = letters.reduce((acc, letter) => {
-        const type = letter.letterType;
-        acc[type] = (acc[type] || 0) + 1;
-        return acc;
-      }, {} as Record<string, number>);
+  const lettersByStatus = letters?.reduce((acc: any, letter: any) => {
+    acc[letter.status] = (acc[letter.status] || 0) + 1
+    return acc
+  }, {})
 
-      const typeLabels = {
-        'teminat': 'Teminat Mektubu',
-        'avans': 'Avans Teminat',
-        'kesin-teminat': 'Kesin Teminat',
-        'gecici-teminat': 'Geçici Teminat'
-      };
+  const lettersByStatusData = Object.entries(lettersByStatus || {}).map(([name, value]) => ({
+    name: name === "active" ? "Aktif" : "Pasif",
+    value,
+  }))
 
-      letterTypeChartInstanceRef.current = new Chart(letterTypeChartRef.current, {
-        type: 'doughnut',
-        data: {
-          labels: Object.keys(letterTypeCounts).map(key => typeLabels[key as keyof typeof typeLabels] || key),
-          datasets: [{
-            data: Object.values(letterTypeCounts),
-            backgroundColor: ['#3B82F6', '#F59E0B', '#10B981', '#EF4444'],
-            borderWidth: 2,
-            borderColor: '#ffffff'
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          plugins: {
-            legend: {
-              position: 'bottom'
-            }
-          }
-        }
-      });
-    }
+  const creditsByBank = credits?.reduce((acc: any, credit: any) => {
+    const bankName = credit.bankName || "Bilinmiyor"
+    acc[bankName] = (acc[bankName] || 0) + Number.parseFloat(credit.amount || 0)
+    return acc
+  }, {})
 
-    // Bank Distribution Chart
-    if (bankDistributionChartRef.current) {
-      const bankCounts = letters.reduce((acc, letter) => {
-        const bankName = letter.bank?.name || 'Bilinmeyen';
-        acc[bankName] = (acc[bankName] || 0) + 1;
-        return acc;
-      }, {} as Record<string, number>);
+  const creditsByBankData = Object.entries(creditsByBank || {}).map(([name, amount]) => ({
+    name,
+    amount: Number(amount),
+  }))
 
-      bankDistributionChartInstanceRef.current = new Chart(bankDistributionChartRef.current, {
-        type: 'bar',
-        data: {
-          labels: Object.keys(bankCounts),
-          datasets: [{
-            label: 'Mektup Sayısı',
-            data: Object.values(bankCounts),
-            backgroundColor: '#3B82F6',
-            borderColor: '#1E40AF',
-            borderWidth: 1
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          scales: {
-            y: {
-              beginAtZero: true
-            }
-          }
-        }
-      });
-    }
-
-    // Monthly Trend Chart
-    if (monthlyTrendChartRef.current) {
-      const monthlyData = letters.reduce((acc, letter) => {
-        const date = new Date(letter.createdAt);
-        const monthKey = `${date.getFullYear()}-${date.getMonth()}`;
-        const amount = parseFloat(letter.letterAmount || '0');
-        acc[monthKey] = (acc[monthKey] || 0) + amount;
-        return acc;
-      }, {} as Record<string, number>);
-
-      const sortedMonths = Object.keys(monthlyData).sort();
-      const monthLabels = sortedMonths.map(monthKey => {
-        const [year, month] = monthKey.split('-');
-        const date = new Date(parseInt(year), parseInt(month));
-        return date.toLocaleDateString('tr-TR', { year: 'numeric', month: 'short' });
-      });
-
-      monthlyTrendChartInstanceRef.current = new Chart(monthlyTrendChartRef.current, {
-        type: 'line',
-        data: {
-          labels: monthLabels,
-          datasets: [{
-            label: 'Toplam Tutar',
-            data: sortedMonths.map(month => monthlyData[month]),
-            borderColor: '#3B82F6',
-            backgroundColor: 'rgba(59, 130, 246, 0.1)',
-            tension: 0.4
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          scales: {
-            y: {
-              beginAtZero: true,
-              ticks: {
-                callback: function(value) {
-                  return formatCurrency(value as number);
-                }
-              }
-            }
-          },
-          plugins: {
-            tooltip: {
-              callbacks: {
-                label: function(context) {
-                  return `Toplam: ${formatCurrency(context.parsed.y)}`;
-                }
-              }
-            }
-          }
-        }
-      });
-    }
-
-    // Risk Analysis Chart (Mock data for demonstration)
-    if (riskAnalysisChartRef.current) {
-      riskAnalysisChartInstanceRef.current = new Chart(riskAnalysisChartRef.current, {
-        type: 'radar',
-        data: {
-          labels: ['Likidite', 'Kredi', 'Piyasa', 'Operasyonel', 'Ülke'],
-          datasets: [{
-            label: 'Risk Seviyesi',
-            data: [65, 75, 60, 70, 80],
-            borderColor: '#F59E0B',
-            backgroundColor: 'rgba(245, 158, 11, 0.2)',
-            pointBackgroundColor: '#F59E0B'
-          }]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          scales: {
-            r: {
-              beginAtZero: true,
-              max: 100
-            }
-          }
-        }
-      });
-    }
-
-  }, [letters, formatCurrency]);
+  // Monthly trend data (mock data for demonstration)
+  const monthlyTrend = [
+    { month: "Oca", letters: 12, credits: 8 },
+    { month: "Şub", letters: 15, credits: 10 },
+    { month: "Mar", letters: 18, credits: 12 },
+    { month: "Nis", letters: 22, credits: 15 },
+    { month: "May", letters: 25, credits: 18 },
+    { month: "Haz", letters: 28, credits: 20 },
+  ]
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <Card>
         <CardHeader>
-          <CardTitle>Mektup Türlerine Göre Dağılım</CardTitle>
+          <CardTitle>Bankalara Göre Teminat Mektupları</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="h-80">
-            <canvas ref={letterTypeChartRef}></canvas>
-          </div>
+          <ResponsiveContainer width="100%" height={300}>
+            <BarChart data={lettersByBankData}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="name" />
+              <YAxis />
+              <Tooltip />
+              <Bar dataKey="count" fill="#8884d8" />
+            </BarChart>
+          </ResponsiveContainer>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>Bankalara Göre Dağılım</CardTitle>
+          <CardTitle>Teminat Mektubu Durumları</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="h-80">
-            <canvas ref={bankDistributionChartRef}></canvas>
-          </div>
+          <ResponsiveContainer width="100%" height={300}>
+            <PieChart>
+              <Pie
+                data={lettersByStatusData}
+                cx="50%"
+                cy="50%"
+                labelLine={false}
+                label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`}
+                outerRadius={80}
+                fill="#8884d8"
+                dataKey="value"
+              >
+                {lettersByStatusData.map((entry, index) => (
+                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                ))}
+              </Pie>
+              <Tooltip />
+            </PieChart>
+          </ResponsiveContainer>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>Aylık Trend Analizi</CardTitle>
+          <CardTitle>Bankalara Göre Kredi Tutarları</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="h-80">
-            <canvas ref={monthlyTrendChartRef}></canvas>
-          </div>
+          <ResponsiveContainer width="100%" height={300}>
+            <BarChart data={creditsByBankData}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="name" />
+              <YAxis />
+              <Tooltip formatter={(value) => [`₺${Number(value).toLocaleString()}`, "Tutar"]} />
+              <Bar dataKey="amount" fill="#82ca9d" />
+            </BarChart>
+          </ResponsiveContainer>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>Risk Analizi</CardTitle>
+          <CardTitle>Aylık Trend</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="h-80">
-            <canvas ref={riskAnalysisChartRef}></canvas>
-          </div>
+          <ResponsiveContainer width="100%" height={300}>
+            <LineChart data={monthlyTrend}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="month" />
+              <YAxis />
+              <Tooltip />
+              <Line type="monotone" dataKey="letters" stroke="#8884d8" name="Teminat Mektupları" />
+              <Line type="monotone" dataKey="credits" stroke="#82ca9d" name="Krediler" />
+            </LineChart>
+          </ResponsiveContainer>
         </CardContent>
       </Card>
     </div>
-  );
+  )
 }

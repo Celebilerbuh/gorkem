@@ -1,418 +1,319 @@
-import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import Sidebar from "@/components/sidebar";
-import TabulatorTable from "@/components/tabulator-table";
-import { apiRequest } from "@/lib/queryClient";
-import Charts from "@/components/charts";
-import CurrencyConverterModal from "@/components/currency-converter-modal";
-import AddLetterModal from "@/components/add-letter-modal";
-import AddCreditModal from "@/components/add-credit-modal";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
-import { useCurrency } from "@/hooks/use-currency";
-import { exportToExcel, exportToPDF } from "@/lib/export-utils";
-import { 
-  File, 
-  TrendingUp, 
-  Clock, 
-  AlertTriangle, 
-  Plus, 
-  Download,
-  Globe,
-  ChartPie,
-  Table,
-  Calendar,
-  BarChart3
-} from "lucide-react";
+"use client"
+
+import { useState } from "react"
+import { useQuery } from "@tanstack/react-query"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Badge } from "@/components/ui/badge"
+import { Plus, Building2, FileText, CreditCard, TrendingUp } from "lucide-react"
+import { Sidebar } from "@/components/sidebar"
+import { TabulatorTable } from "@/components/tabulator-table"
+import { AddBankModal } from "@/components/add-bank-modal"
+import { AddProjectModal } from "@/components/add-project-modal"
+import { AddLetterModal } from "@/components/add-letter-modal"
+import { AddCreditModal } from "@/components/add-credit-modal"
+import { ManageBanksModal } from "@/components/manage-banks-modal"
+import { ManageProjectsModal } from "@/components/manage-projects-modal"
+import { CurrencyConverterModal } from "@/components/currency-converter-modal"
+import { Charts } from "@/components/charts"
 
 export default function Dashboard() {
-  const [isCurrencyModalOpen, setIsCurrencyModalOpen] = useState(false);
-  const [isAddLetterModalOpen, setIsAddLetterModalOpen] = useState(false);
-  const [isAddCreditModalOpen, setIsAddCreditModalOpen] = useState(false);
-  const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
-  const [selectedBanks, setSelectedBanks] = useState<string[]>([]);
-  const { selectedCurrency, formatCurrency } = useCurrency();
+  const [activeTab, setActiveTab] = useState("overview")
+  const [showAddBank, setShowAddBank] = useState(false)
+  const [showAddProject, setShowAddProject] = useState(false)
+  const [showAddLetter, setShowAddLetter] = useState(false)
+  const [showAddCredit, setShowAddCredit] = useState(false)
+  const [showManageBanks, setShowManageBanks] = useState(false)
+  const [showManageProjects, setShowManageProjects] = useState(false)
+  const [showCurrencyConverter, setShowCurrencyConverter] = useState(false)
 
-  // Mock exchange rates for now
-  const exchangeRates = {
-    TRY: 1,
-    USD: 32.5,
-    EUR: 35.2,
-    IQD: 0.0007,
-    GBP: 40.8,
-  };
-
-  const { data: stats, isLoading: statsLoading, error: statsError } = useQuery({
-    queryKey: ['/api/dashboard-stats'],
+  const { data: analytics } = useQuery({
+    queryKey: ["analytics"],
     queryFn: async () => {
-      try {
-        const res = await apiRequest('GET', '/api/dashboard-stats');
-        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
-        const data = await res.json();
-        return data;
-      } catch (error) {
-        console.error('Dashboard stats error:', error);
-        throw error;
-      }
-    }
-  });
+      const response = await fetch("/api/analytics")
+      if (!response.ok) throw new Error("Failed to fetch analytics")
+      return response.json()
+    },
+  })
 
-  const { data: letters, isLoading: lettersLoading, error: lettersError } = useQuery({
-    queryKey: ['/api/guarantee-letters'],
+  const { data: letters } = useQuery({
+    queryKey: ["letters"],
     queryFn: async () => {
-      try {
-        const res = await apiRequest('GET', '/api/guarantee-letters');
-        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
-        const data = await res.json();
-        return data;
-      } catch (error) {
-        console.error('Guarantee letters error:', error);
-        throw error;
-      }
-    }
-  });
+      const response = await fetch("/api/letters")
+      if (!response.ok) throw new Error("Failed to fetch letters")
+      return response.json()
+    },
+  })
 
-  const { data: credits, isLoading: creditsLoading, error: creditsError } = useQuery({
-    queryKey: ['/api/credits'],
+  const { data: credits } = useQuery({
+    queryKey: ["credits"],
     queryFn: async () => {
-      try {
-        const res = await apiRequest('GET', '/api/credits');
-        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
-        const data = await res.json();
-        return data;
-      } catch (error) {
-        console.error('Credits error:', error);
-        throw error;
-      }
-    }
-  });
+      const response = await fetch("/api/credits")
+      if (!response.ok) throw new Error("Failed to fetch credits")
+      return response.json()
+    },
+  })
 
-  const { data: projects, error: projectsError } = useQuery({
-    queryKey: ['/api/projects'],
+  const { data: banks } = useQuery({
+    queryKey: ["banks"],
     queryFn: async () => {
-      try {
-        const res = await apiRequest('GET', '/api/projects');
-        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
-        const data = await res.json();
-        return data;
-      } catch (error) {
-        console.error('Projects error:', error);
-        throw error;
-      }
-    }
-  });
+      const response = await fetch("/api/banks")
+      if (!response.ok) throw new Error("Failed to fetch banks")
+      return response.json()
+    },
+  })
 
-  const { data: banks, error: banksError } = useQuery({
-    queryKey: ['/api/banks'],
+  const { data: projects } = useQuery({
+    queryKey: ["projects"],
     queryFn: async () => {
-      try {
-        const res = await apiRequest('GET', '/api/banks');
-        if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
-        const data = await res.json();
-        return data;
-      } catch (error) {
-        console.error('Banks error:', error);
-        throw error;
-      }
-    }
-  });
+      const response = await fetch("/api/projects")
+      if (!response.ok) throw new Error("Failed to fetch projects")
+      return response.json()
+    },
+  })
 
-  const handleExportExcel = async () => {
-    if (letters && Array.isArray(letters)) {
-      await exportToExcel(letters, 'teminat-mektuplari.xlsx');
-    }
-  };
+  const letterColumns = [
+    { title: "Mektup No", field: "letterNumber", width: 150 },
+    { title: "Banka", field: "bankName", width: 150 },
+    { title: "Proje", field: "projectName", width: 150 },
+    { title: "Tutar", field: "amount", width: 120, formatter: "money", formatterParams: { precision: 2 } },
+    { title: "Para Birimi", field: "currency", width: 100 },
+    { title: "Düzenleme Tarihi", field: "issueDate", width: 130 },
+    { title: "Vade Tarihi", field: "expiryDate", width: 130 },
+    { title: "Tür", field: "type", width: 120 },
+    {
+      title: "Durum",
+      field: "status",
+      width: 100,
+      formatter: (cell: any) => {
+        const value = cell.getValue()
+        const color = value === "active" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"
+        return `<span class="px-2 py-1 rounded-full text-xs ${color}">${value === "active" ? "Aktif" : "Pasif"}</span>`
+      },
+    },
+  ]
 
-  const handleExportPDF = async () => {
-    if (letters && Array.isArray(letters)) {
-      await exportToPDF(letters, 'teminat-mektuplari.pdf');
-    }
-  };
-
-  // Hata durumlarını kontrol edelim
-  const errors = [statsError, lettersError, creditsError, projectsError, banksError].filter(Boolean);
-  if (errors.length > 0) {
-    return (
-      <div className="flex h-screen items-center justify-center">
-        <div className="text-lg text-red-600">
-          <h2 className="font-bold mb-2">Hata Oluştu:</h2>
-          {errors.map((error: any, index) => (
-            <div key={index} className="mb-1">
-              {error.message || 'Beklenmeyen bir hata oluştu'}
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  // Yükleme durumunu kontrol edelim
-  if (statsLoading || lettersLoading || creditsLoading) {
-    return (
-      <div className="flex h-screen items-center justify-center">
-        <div className="text-lg">Yükleniyor...</div>
-      </div>
-    );
-  }
+  const creditColumns = [
+    { title: "Banka", field: "bankName", width: 150 },
+    { title: "Proje", field: "projectName", width: 150 },
+    { title: "Tutar", field: "amount", width: 120, formatter: "money", formatterParams: { precision: 2 } },
+    { title: "Para Birimi", field: "currency", width: 100 },
+    { title: "Faiz Oranı (%)", field: "interestRate", width: 120 },
+    { title: "Başlangıç Tarihi", field: "startDate", width: 130 },
+    { title: "Bitiş Tarihi", field: "endDate", width: 130 },
+    {
+      title: "Durum",
+      field: "status",
+      width: 100,
+      formatter: (cell: any) => {
+        const value = cell.getValue()
+        const color = value === "active" ? "bg-green-100 text-green-800" : "bg-red-100 text-red-800"
+        return `<span class="px-2 py-1 rounded-full text-xs ${color}">${value === "active" ? "Aktif" : "Pasif"}</span>`
+      },
+    },
+  ]
 
   return (
     <div className="flex h-screen bg-gray-50">
       <Sidebar
-        projects={Array.isArray(projects) ? projects : []}
-        banks={Array.isArray(banks) ? banks : []}
-        selectedProjects={selectedProjects}
-        selectedBanks={selectedBanks}
-        onProjectsChange={setSelectedProjects}
-        onBanksChange={setSelectedBanks}
-        onCurrencyModalOpen={() => setIsCurrencyModalOpen(true)}
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
+        onManageBanks={() => setShowManageBanks(true)}
+        onManageProjects={() => setShowManageProjects(true)}
+        onCurrencyConverter={() => setShowCurrencyConverter(true)}
       />
 
       <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Top Navigation Bar */}
-        <div className="bg-white shadow-sm border-b border-gray-200 p-4">
+        <header className="bg-white shadow-sm border-b px-6 py-4">
           <div className="flex items-center justify-between">
-            <div className="flex items-center space-x-4">
-              <h2 className="text-2xl font-semibold text-gray-800">Dashboard</h2>
-              <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
-                <Globe className="w-4 h-4 mr-2" />
-                {selectedCurrency}
-              </Badge>
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">Teminat Mektubu Takip Sistemi</h1>
+              <p className="text-gray-600">Kredi ve teminat mektuplarını yönetin</p>
             </div>
-            <div className="flex items-center space-x-3">
-              <Button variant="outline" onClick={handleExportExcel} className="bg-green-600 text-white hover:bg-green-700">
-                <Download className="w-4 h-4 mr-2" />
-                Dışa Aktar
+            <div className="flex gap-2">
+              <Button onClick={() => setShowAddBank(true)} variant="outline" size="sm">
+                <Plus className="h-4 w-4 mr-2" />
+                Banka Ekle
+              </Button>
+              <Button onClick={() => setShowAddProject(true)} variant="outline" size="sm">
+                <Plus className="h-4 w-4 mr-2" />
+                Proje Ekle
               </Button>
             </div>
           </div>
-        </div>
+        </header>
 
-        {/* Tab Navigation */}
-        <div className="bg-white border-b border-gray-200">
-          <Tabs defaultValue="overview" className="w-full">
-            <TabsList className="grid w-full grid-cols-5 rounded-none border-b">
-              <TabsTrigger value="overview" className="rounded-none border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600">
-                <ChartPie className="w-4 h-4 mr-2" />
-                Genel Bakış
-              </TabsTrigger>
-              <TabsTrigger value="letters" className="rounded-none border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600">
-                <Table className="w-4 h-4 mr-2" />
-                Mektup Listesi
-              </TabsTrigger>
-              <TabsTrigger value="credits" className="rounded-none border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600">
-                <TrendingUp className="w-4 h-4 mr-2" />
-                Kullanılan Krediler
-              </TabsTrigger>
-              <TabsTrigger value="payments" className="rounded-none border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600">
-                <Calendar className="w-4 h-4 mr-2" />
-                Ödeme Takvimi
-              </TabsTrigger>
-              <TabsTrigger value="reports" className="rounded-none border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:text-blue-600">
-                <BarChart3 className="w-4 h-4 mr-2" />
-                Raporlar
-              </TabsTrigger>
+        <main className="flex-1 overflow-auto p-6">
+          <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+            <TabsList className="grid w-full grid-cols-4">
+              <TabsTrigger value="overview">Genel Bakış</TabsTrigger>
+              <TabsTrigger value="letters">Teminat Mektupları</TabsTrigger>
+              <TabsTrigger value="credits">Krediler</TabsTrigger>
+              <TabsTrigger value="analytics">Analitik</TabsTrigger>
             </TabsList>
 
-            {/* Main Content Area */}
-            <div className="flex-1 overflow-y-auto p-6">
-              <TabsContent value="overview" className="space-y-8">
-                {/* Summary Cards */}
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                  <Card>
-                    <CardContent className="p-6">
-                      <div className="flex items-center">
-                        <div className="p-3 rounded-full bg-blue-100">
-                          <File className="h-6 w-6 text-blue-600" />
-                        </div>
-                        <div className="ml-4">
-                          <p className="text-sm font-medium text-gray-500">Toplam Mektup</p>
-                          <p className="text-2xl font-semibold text-gray-900">{(stats as any)?.totalLetters || 0}</p>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  <Card>
-                    <CardContent className="p-6">
-                      <div className="flex items-center">
-                        <div className="p-3 rounded-full bg-green-100">
-                          <TrendingUp className="h-6 w-6 text-green-600" />
-                        </div>
-                        <div className="ml-4">
-                          <p className="text-sm font-medium text-gray-500">Toplam Tutar</p>
-                          <p className="text-2xl font-semibold text-gray-900">
-                            {formatCurrency((stats as any)?.totalLetterAmount || 0)}
-                          </p>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  <Card>
-                    <CardContent className="p-6">
-                      <div className="flex items-center">
-                        <div className="p-3 rounded-full bg-yellow-100">
-                          <Clock className="h-6 w-6 text-yellow-600" />
-                        </div>
-                        <div className="ml-4">
-                          <p className="text-sm font-medium text-gray-500">Yaklaşan Ödemeler</p>
-                          <p className="text-2xl font-semibold text-gray-900">{(stats as any)?.upcomingPayments || 0}</p>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  <Card>
-                    <CardContent className="p-6">
-                      <div className="flex items-center">
-                        <div className="p-3 rounded-full bg-red-100">
-                          <AlertTriangle className="h-6 w-6 text-red-600" />
-                        </div>
-                        <div className="ml-4">
-                          <p className="text-sm font-medium text-gray-500">Geciken Ödemeler</p>
-                          <p className="text-2xl font-semibold text-gray-900">{(stats as any)?.overduePayments || 0}</p>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
-
-                {/* Charts */}
-                <Charts letters={letters || []} />
-              </TabsContent>
-
-              <TabsContent value="letters">
+            <TabsContent value="overview" className="space-y-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                 <Card>
-                  <CardContent className="p-6">
-                    <div className="flex items-center justify-between mb-6">
-                      <h3 className="text-lg font-semibold text-gray-800">Teminat Mektupları</h3>
-                      <Button onClick={() => setIsAddLetterModalOpen(true)} className="bg-blue-600 hover:bg-blue-700">
-                        <Plus className="w-4 h-4 mr-2" />
-                        Yeni Mektup
-                      </Button>
-                    </div>
-                    <TabulatorTable 
-                      data={letters || []} 
-                      selectedCurrency={selectedCurrency}
-                      exchangeRates={exchangeRates}
-                    />
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <CardTitle className="text-sm font-medium">Toplam Teminat Mektubu</CardTitle>
+                    <FileText className="h-4 w-4 text-muted-foreground" />
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-2xl font-bold">{analytics?.totalLetters || 0}</div>
+                    <p className="text-xs text-muted-foreground">
+                      Toplam tutar: ₺{analytics?.totalLetterAmount?.toLocaleString() || 0}
+                    </p>
                   </CardContent>
                 </Card>
-              </TabsContent>
 
-              <TabsContent value="credits">
                 <Card>
-                  <CardContent className="p-6">
-                    <div className="flex items-center justify-between mb-6">
-                      <h3 className="text-lg font-semibold text-gray-800">Kullanılan Krediler</h3>
-                      <Button onClick={() => setIsAddCreditModalOpen(true)} className="bg-blue-600 hover:bg-blue-700">
-                        <Plus className="w-4 h-4 mr-2" />
-                        Yeni Kredi
-                      </Button>
-                    </div>
-
-                    <TabulatorTable 
-                      data={credits || []} 
-                      selectedCurrency={selectedCurrency}
-                      exchangeRates={exchangeRates}
-                      isCredits={true}
-                    />
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <CardTitle className="text-sm font-medium">Toplam Kredi</CardTitle>
+                    <CreditCard className="h-4 w-4 text-muted-foreground" />
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-2xl font-bold">{analytics?.totalCredits || 0}</div>
+                    <p className="text-xs text-muted-foreground">
+                      Toplam tutar: ₺{analytics?.totalCreditAmount?.toLocaleString() || 0}
+                    </p>
                   </CardContent>
                 </Card>
-              </TabsContent>
 
-              <TabsContent value="payments">
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  <div className="lg:col-span-2">
-                    <Card>
-                      <CardContent className="p-6">
-                        <h3 className="text-lg font-semibold text-gray-800 mb-4">Ödeme Takvimi</h3>
-                        <div className="h-96 border border-gray-200 rounded-lg flex items-center justify-center">
-                          <div className="text-center text-gray-500">
-                            <Calendar className="w-16 h-16 mx-auto mb-4 text-gray-400" />
-                            <p>Takvim görünümü yakında eklenecek</p>
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <CardTitle className="text-sm font-medium">Toplam Banka</CardTitle>
+                    <Building2 className="h-4 w-4 text-muted-foreground" />
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-2xl font-bold">{analytics?.totalBanks || 0}</div>
+                    <p className="text-xs text-muted-foreground">Aktif bankalar</p>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                    <CardTitle className="text-sm font-medium">Toplam Proje</CardTitle>
+                    <TrendingUp className="h-4 w-4 text-muted-foreground" />
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-2xl font-bold">{analytics?.totalProjects || 0}</div>
+                    <p className="text-xs text-muted-foreground">Aktif projeler</p>
+                  </CardContent>
+                </Card>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Son Teminat Mektupları</CardTitle>
+                    <CardDescription>En son eklenen teminat mektupları</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-4">
+                      {letters?.slice(0, 5).map((letter: any) => (
+                        <div key={letter.id} className="flex items-center justify-between">
+                          <div>
+                            <p className="font-medium">{letter.letterNumber}</p>
+                            <p className="text-sm text-gray-600">
+                              {letter.bankName} - {letter.projectName}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <p className="font-medium">₺{letter.amount?.toLocaleString()}</p>
+                            <Badge variant={letter.status === "active" ? "default" : "secondary"}>
+                              {letter.status === "active" ? "Aktif" : "Pasif"}
+                            </Badge>
                           </div>
                         </div>
-                      </CardContent>
-                    </Card>
-                  </div>
-                  
-                  <div className="space-y-6">
-                    <Card>
-                      <CardContent className="p-6">
-                        <h3 className="text-lg font-semibold text-gray-800 mb-4">Yaklaşan Ödemeler</h3>
-                        <div className="space-y-3">
-                          {letters?.filter((letter: { expiryDate: string | null }) => {
-                            if (!letter.expiryDate) return false;
-                            const expiryDate = new Date(letter.expiryDate);
-                            const today = new Date();
-                            const thirtyDaysFromNow = new Date(today.getTime() + 30 * 24 * 60 * 60 * 1000);
-                            return expiryDate >= today && expiryDate <= thirtyDaysFromNow;
-                          }).map((letter: any) => (
-                            <div key={letter.id} className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-                              <div className="flex items-center justify-between">
-                                <span className="text-sm font-medium text-gray-900">{letter.bank?.name}</span>
-                                <Badge variant="outline" className="text-yellow-700 bg-yellow-100">
-                                  {letter.expiryDate ? 
-                                    Math.ceil((new Date(letter.expiryDate).getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)) : 0
-                                  } gün
-                                </Badge>
-                              </div>
-                              <p className="text-xs text-gray-600 mt-1">{letter.project?.name}</p>
-                              <p className="text-sm font-semibold text-gray-900 mt-1">
-                                {formatCurrency(parseFloat(letter.letterAmount || '0'))}
-                              </p>
-                            </div>
-                          ))}
-                        </div>
-                      </CardContent>
-                    </Card>
-                  </div>
-                </div>
-              </TabsContent>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
 
-              <TabsContent value="reports">
-                <div className="space-y-6">
-                  <Card>
-                    <CardContent className="p-6">
-                      <h3 className="text-lg font-semibold text-gray-800 mb-4">Dışa Aktarma Seçenekleri</h3>
-                      <div className="flex items-center space-x-4">
-                        <Button onClick={handleExportExcel} className="bg-green-600 hover:bg-green-700">
-                          <Download className="w-4 h-4 mr-2" />
-                          Excel Olarak İndir
-                        </Button>
-                        <Button onClick={handleExportPDF} className="bg-red-600 hover:bg-red-700">
-                          <Download className="w-4 h-4 mr-2" />
-                          PDF Olarak İndir
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                  
-                  <Charts letters={letters || []} />
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Son Krediler</CardTitle>
+                    <CardDescription>En son eklenen krediler</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-4">
+                      {credits?.slice(0, 5).map((credit: any) => (
+                        <div key={credit.id} className="flex items-center justify-between">
+                          <div>
+                            <p className="font-medium">{credit.bankName}</p>
+                            <p className="text-sm text-gray-600">{credit.projectName}</p>
+                          </div>
+                          <div className="text-right">
+                            <p className="font-medium">₺{credit.amount?.toLocaleString()}</p>
+                            <p className="text-sm text-gray-600">%{credit.interestRate} faiz</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            </TabsContent>
+
+            <TabsContent value="letters" className="space-y-6">
+              <div className="flex justify-between items-center">
+                <div>
+                  <h2 className="text-2xl font-bold">Teminat Mektupları</h2>
+                  <p className="text-gray-600">Tüm teminat mektuplarını görüntüleyin ve yönetin</p>
                 </div>
-              </TabsContent>
-            </div>
+                <Button onClick={() => setShowAddLetter(true)}>
+                  <Plus className="h-4 w-4 mr-2" />
+                  Teminat Mektubu Ekle
+                </Button>
+              </div>
+
+              <Card>
+                <CardContent className="p-0">
+                  <TabulatorTable data={letters || []} columns={letterColumns} height="600px" />
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="credits" className="space-y-6">
+              <div className="flex justify-between items-center">
+                <div>
+                  <h2 className="text-2xl font-bold">Krediler</h2>
+                  <p className="text-gray-600">Tüm kredileri görüntüleyin ve yönetin</p>
+                </div>
+                <Button onClick={() => setShowAddCredit(true)}>
+                  <Plus className="h-4 w-4 mr-2" />
+                  Kredi Ekle
+                </Button>
+              </div>
+
+              <Card>
+                <CardContent className="p-0">
+                  <TabulatorTable data={credits || []} columns={creditColumns} height="600px" />
+                </CardContent>
+              </Card>
+            </TabsContent>
+
+            <TabsContent value="analytics" className="space-y-6">
+              <div>
+                <h2 className="text-2xl font-bold">Analitik</h2>
+                <p className="text-gray-600">Detaylı raporlar ve grafikler</p>
+              </div>
+
+              <Charts />
+            </TabsContent>
           </Tabs>
-        </div>
+        </main>
       </div>
 
-      <CurrencyConverterModal 
-        open={isCurrencyModalOpen}
-        onOpenChange={setIsCurrencyModalOpen}
-      />
-
-      <AddLetterModal
-        open={isAddLetterModalOpen}
-        onOpenChange={setIsAddLetterModalOpen}
-      />
-
-      <AddCreditModal
-        open={isAddCreditModalOpen}
-        onOpenChange={setIsAddCreditModalOpen}
-      />
+      <AddBankModal open={showAddBank} onOpenChange={setShowAddBank} />
+      <AddProjectModal open={showAddProject} onOpenChange={setShowAddProject} />
+      <AddLetterModal open={showAddLetter} onOpenChange={setShowAddLetter} />
+      <AddCreditModal open={showAddCredit} onOpenChange={setShowAddCredit} />
+      <ManageBanksModal open={showManageBanks} onOpenChange={setShowManageBanks} />
+      <ManageProjectsModal open={showManageProjects} onOpenChange={setShowManageProjects} />
+      <CurrencyConverterModal open={showCurrencyConverter} onOpenChange={setShowCurrencyConverter} />
     </div>
-  );
+  )
 }
